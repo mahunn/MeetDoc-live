@@ -1,42 +1,28 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { SearchIcon, SparklesIcon, VideoIcon, ClockIcon } from './Icons'
-
-const POPULAR_TAGS = [
-  'General Physician',
-  'Urgent Care',
-  'Pediatrics',
-  'Dermatology',
-  'Mental Health',
-  'Cardiology',
-  'Prescription Refill',
-  'Flu & Cough',
-]
-
-const SPECIALTY_OPTIONS = [
-  'All Specialties',
-  'Family Medicine & Primary Care',
-  'Pediatrics (Child Health)',
-  'Dermatology & Skin Care',
-  'Mental Health & Therapy',
-  'Cardiology & Heart Health',
-  'Women’s Health & OB-GYN',
-  'Allergy & Immunology',
-  'Neurology',
-]
+import { useLanguage } from '../context/useLanguage'
 
 export const SearchPreview = () => {
+  const { t } = useLanguage()
+  const navigate = useNavigate()
   const [searchTerm, setSearchTerm] = useState('')
-  const [selectedSpecialty, setSelectedSpecialty] = useState('All Specialties')
-  const [message, setMessage] = useState<string | null>(null)
+  const [selectedSpecialty, setSelectedSpecialty] = useState(t.search.allSpecialties)
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
-    setMessage(
-      `Searching for "${searchTerm || selectedSpecialty}". Real-time doctor directory and Supabase query filters will connect here!`
-    )
-    setTimeout(() => {
-      setMessage(null)
-    }, 4500)
+    const params = new URLSearchParams()
+    if (searchTerm.trim()) {
+      params.set('q', searchTerm.trim())
+    }
+    if (selectedSpecialty && selectedSpecialty !== t.search.allSpecialties && selectedSpecialty !== 'All Specialties') {
+      params.set('specialty', selectedSpecialty)
+    }
+    navigate(`/doctors${params.toString() ? `?${params.toString()}` : ''}`)
+  }
+
+  const handleTagClick = (tag: string) => {
+    navigate(`/doctors?specialty=${encodeURIComponent(tag)}`)
   }
 
   return (
@@ -47,11 +33,11 @@ export const SearchPreview = () => {
             <div className="search-title-wrap">
               <span className="section-eyebrow">
                 <SparklesIcon size={16} />
-                <span>Instant Provider Directory</span>
+                <span>{t.search.eyebrow}</span>
               </span>
-              <h2 className="search-title">Find the Right Doctor For Your Needs</h2>
+              <h2 className="search-title">{t.search.title}</h2>
               <p className="search-subtitle">
-                Search over 1,200 licensed specialists by condition, symptom, or specialty.
+                {t.search.subtitle}
               </p>
             </div>
           </div>
@@ -63,10 +49,10 @@ export const SearchPreview = () => {
                 <input
                   type="text"
                   className="search-input"
-                  placeholder="e.g. Fever, persistent cough, dermatologist, headache..."
+                  placeholder={t.search.placeholder}
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  aria-label="Search conditions, symptoms, or doctor names"
+                  aria-label={t.search.placeholder}
                 />
               </div>
 
@@ -79,7 +65,7 @@ export const SearchPreview = () => {
                   onChange={(e) => setSelectedSpecialty(e.target.value)}
                   aria-label="Filter by specialty"
                 >
-                  {SPECIALTY_OPTIONS.map((specialty) => (
+                  {t.search.specialtiesList.map((specialty) => (
                     <option key={specialty} value={specialty}>
                       {specialty}
                     </option>
@@ -89,28 +75,21 @@ export const SearchPreview = () => {
 
               <button type="submit" className="btn btn-primary btn-search">
                 <SearchIcon size={18} />
-                <span>Find Doctors</span>
+                <span>{t.search.searchBtn}</span>
               </button>
             </div>
           </form>
 
-          {message && (
-            <div className="search-feedback animate-fadeIn" role="status">
-              <ClockIcon size={18} />
-              <span>{message}</span>
-            </div>
-          )}
-
           {/* Quick Tags */}
           <div className="search-tags-row">
-            <span className="tags-label">Popular Searches:</span>
+            <span className="tags-label">{t.search.popularLabel}</span>
             <div className="tags-list">
-              {POPULAR_TAGS.map((tag) => (
+              {t.search.tags.map((tag) => (
                 <button
                   key={tag}
                   type="button"
                   className="tag-pill"
-                  onClick={() => setSearchTerm(tag)}
+                  onClick={() => handleTagClick(tag)}
                 >
                   {tag}
                 </button>
@@ -122,15 +101,15 @@ export const SearchPreview = () => {
           <div className="search-assurances">
             <div className="assurance-item">
               <VideoIcon size={16} />
-              <span>Instant On-Demand Visits Available</span>
+              <span>{t.search.assurance1}</span>
             </div>
             <div className="assurance-item">
               <span className="online-pulse"></span>
-              <span>340+ Doctors Online Now</span>
+              <span>{t.search.assurance2}</span>
             </div>
             <div className="assurance-item">
               <ClockIcon size={16} />
-              <span>Same-Day Prescriptions</span>
+              <span>{t.search.assurance3}</span>
             </div>
           </div>
         </div>

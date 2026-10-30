@@ -1,33 +1,36 @@
-import { Navbar } from './components/Navbar'
-import { Hero } from './components/Hero'
-import { SearchPreview } from './components/SearchPreview'
-import { HowItWorks } from './components/HowItWorks'
-import { Specialties } from './components/Specialties'
-import { Benefits } from './components/Benefits'
-import { Stats } from './components/Stats'
-import { Testimonials } from './components/Testimonials'
-import { Faq } from './components/Faq'
-import { CtaSection } from './components/CtaSection'
-import { Footer } from './components/Footer'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { ThemeProvider } from './context/ThemeContext'
+import { LanguageProvider } from './context/LanguageContext'
+import { PublicLayout } from './layouts/PublicLayout'
+import { HomePage } from './pages/HomePage'
+import { DoctorsPage } from './pages/DoctorsPage'
+import { AboutPage } from './pages/AboutPage'
+import { FaqPage } from './pages/FaqPage'
+import { LoginPage } from './pages/LoginPage'
+import { RegisterPage } from './pages/RegisterPage'
+import { ScrollToTop } from './components/ScrollToTop'
 import './App.css'
 
 function App() {
   return (
-    <div className="meetdoc-app">
-      <Navbar />
-      <main>
-        <Hero />
-        <SearchPreview />
-        <HowItWorks />
-        <Specialties />
-        <Benefits />
-        <Stats />
-        <Testimonials />
-        <Faq />
-        <CtaSection />
-      </main>
-      <Footer />
-    </div>
+    <ThemeProvider>
+      <LanguageProvider>
+        <BrowserRouter>
+          <ScrollToTop />
+          <Routes>
+            <Route path="/" element={<PublicLayout />}>
+              <Route index element={<HomePage />} />
+              <Route path="doctors" element={<DoctorsPage />} />
+              <Route path="about" element={<AboutPage />} />
+              <Route path="faq" element={<FaqPage />} />
+              <Route path="login" element={<LoginPage />} />
+              <Route path="register" element={<RegisterPage />} />
+              <Route path="*" element={<HomePage />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </LanguageProvider>
+    </ThemeProvider>
   )
 }
 

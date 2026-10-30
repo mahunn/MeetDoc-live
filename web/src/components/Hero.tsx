@@ -1,16 +1,21 @@
+import { Link } from 'react-router-dom'
 import {
   SearchIcon,
   VideoIcon,
   ShieldCheckIcon,
   StarIcon,
   ClockIcon,
-  HeartPulseIcon,
   CheckCircleIcon,
   PrescriptionIcon,
   ArrowRightIcon,
+  StethoscopeIcon,
+  LogoIcon,
 } from './Icons'
+import { useLanguage } from '../context/useLanguage'
 
 export const Hero = () => {
+  const { t } = useLanguage()
+
   return (
     <section id="home" className="hero-section">
       <div className="container hero-container">
@@ -18,29 +23,27 @@ export const Hero = () => {
         <div className="hero-content">
           <div className="hero-badge">
             <span className="live-indicator"></span>
-            <span className="badge-text">24/7 Virtual Consultations Available Now</span>
+            <span className="badge-text">{t.hero.badgeText}</span>
           </div>
 
           <h1 className="hero-title">
-            Compassionate, Expert Healthcare{' '}
-            <span className="gradient-text">At Your Fingertips.</span>
+            {t.hero.titlePart1}{' '}
+            <span className="gradient-text">{t.hero.titleHighlight}</span>
           </h1>
 
           <p className="hero-subtitle">
-            Skip the waiting room. Connect with verified, board-certified doctors in under
-            15 minutes via secure HD video or audio. Get diagnoses, personalized treatment plans,
-            and digital prescriptions sent to your local pharmacy.
+            {t.hero.subtitle}
           </p>
 
           <div className="hero-cta-group">
-            <a href="#find-doctors" className="btn btn-primary btn-lg">
+            <Link to="/doctors" className="btn btn-primary btn-lg">
               <SearchIcon size={20} />
-              <span>Find a Doctor</span>
+              <span>{t.hero.ctaFind}</span>
               <ArrowRightIcon size={18} />
-            </a>
+            </Link>
             <a href="#how-it-works" className="btn btn-secondary btn-lg">
               <VideoIcon size={20} />
-              <span>See How It Works</span>
+              <span>{t.hero.ctaHow}</span>
             </a>
           </div>
 
@@ -51,8 +54,8 @@ export const Hero = () => {
                 <StarIcon size={16} className="text-amber-500" />
               </div>
               <div className="trust-text">
-                <strong>4.9 / 5 Rating</strong>
-                <span>from 28,000+ patients</span>
+                <strong>{t.hero.ratingNum}</strong>
+                <span>{t.hero.ratingSub}</span>
               </div>
             </div>
 
@@ -63,8 +66,8 @@ export const Hero = () => {
                 <ShieldCheckIcon size={18} className="text-teal-600" />
               </div>
               <div className="trust-text">
-                <strong>HIPAA Compliant</strong>
-                <span>Bank-grade 256-bit encryption</span>
+                <strong>{t.hero.hipaaTitle}</strong>
+                <span>{t.hero.hipaaSub}</span>
               </div>
             </div>
 
@@ -75,90 +78,105 @@ export const Hero = () => {
                 <ClockIcon size={16} className="text-sky-600" />
               </div>
               <div className="trust-text">
-                <strong>&lt; 15 Min Wait</strong>
-                <span>Average on-demand connect</span>
+                <strong>{t.hero.waitTitle}</strong>
+                <span>{t.hero.waitSub}</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right Column: High-end Interactive Doctor & Consult Card Visual */}
+        {/* Right Column: Platform Services Showcase Card (No Featured Doctor) */}
         <div className="hero-visual">
           <div className="hero-card-stack">
-            {/* Main Doctor Teleconsultation Card */}
-            <div className="doctor-card">
-              <div className="doctor-card-header">
-                <div className="doctor-avatar-wrap">
-                  <div className="doctor-avatar">
-                    <span className="doctor-initials">SC</span>
-                  </div>
-                  <span className="avatar-status-dot" title="Online and accepting patients"></span>
+            <div className="doctor-card service-showcase-card">
+              <div className="service-card-header">
+                <div className="service-brand-icon">
+                  <LogoIcon size={32} />
                 </div>
-                <div className="doctor-meta">
-                  <div className="doctor-name-row">
-                    <h3 className="doctor-name">Dr. Sarah Chen, MD</h3>
-                    <span className="verified-badge" title="Board-Certified & License Verified">
+                <div className="service-header-text">
+                  <div className="service-title-row">
+                    <h3 className="doctor-name">{t.hero.showcaseTitle}</h3>
+                    <span className="verified-badge">
                       <CheckCircleIcon size={14} />
-                      <span>Verified</span>
+                      <span>{t.hero.showcaseTag}</span>
                     </span>
                   </div>
-                  <p className="doctor-specialty">Internal Medicine &amp; Primary Care</p>
-                  <p className="doctor-credentials">Johns Hopkins Medicine • 14 yrs experience</p>
+                  <p className="service-status-text">
+                    <span className="avatar-status-dot inline-dot"></span>
+                    <span>{t.hero.showcaseStatus}</span>
+                  </p>
                 </div>
               </div>
 
-              <div className="doctor-card-metrics">
-                <div className="metric-box">
-                  <span className="metric-label">Rating</span>
-                  <span className="metric-value">
-                    <StarIcon size={14} className="star-gold" />
-                    <strong>4.98</strong>
-                    <span className="metric-sub">(420+)</span>
-                  </span>
+              {/* Core Healthcare Service Capabilities */}
+              <div className="service-features-grid">
+                <div className="service-feature-item">
+                  <div className="feature-icon-box bg-teal-light text-teal">
+                    <VideoIcon size={18} />
+                  </div>
+                  <div className="feature-details">
+                    <div className="feature-heading-row">
+                      <strong className="feature-title">{t.hero.serviceVideoTitle}</strong>
+                      <span className="feature-badge">{t.hero.serviceVideoBadge}</span>
+                    </div>
+                    <p className="feature-desc">{t.hero.serviceVideoDesc}</p>
+                  </div>
                 </div>
-                <div className="metric-box">
-                  <span className="metric-label">Next Available</span>
-                  <span className="metric-value text-teal">
-                    <ClockIcon size={14} />
-                    <strong>In 6 mins</strong>
-                  </span>
+
+                <div className="service-feature-item">
+                  <div className="feature-icon-box bg-sky-light text-sky">
+                    <StethoscopeIcon size={18} />
+                  </div>
+                  <div className="feature-details">
+                    <div className="feature-heading-row">
+                      <strong className="feature-title">{t.hero.serviceSpecialistTitle}</strong>
+                      <span className="feature-badge">{t.hero.serviceSpecialistBadge}</span>
+                    </div>
+                    <p className="feature-desc">{t.hero.serviceSpecialistDesc}</p>
+                  </div>
                 </div>
-                <div className="metric-box">
-                  <span className="metric-label">Consult Type</span>
-                  <span className="metric-value">
-                    <VideoIcon size={14} />
-                    <strong>Video / Audio</strong>
-                  </span>
+
+                <div className="service-feature-item">
+                  <div className="feature-icon-box bg-teal-light text-teal">
+                    <PrescriptionIcon size={18} />
+                  </div>
+                  <div className="feature-details">
+                    <div className="feature-heading-row">
+                      <strong className="feature-title">{t.hero.serviceRxTitle}</strong>
+                      <span className="feature-badge">{t.hero.serviceRxBadge}</span>
+                    </div>
+                    <p className="feature-desc">{t.hero.serviceRxDesc}</p>
+                  </div>
+                </div>
+
+                <div className="service-feature-item">
+                  <div className="feature-icon-box bg-sky-light text-sky">
+                    <ShieldCheckIcon size={18} />
+                  </div>
+                  <div className="feature-details">
+                    <div className="feature-heading-row">
+                      <strong className="feature-title">{t.hero.serviceRecordsTitle}</strong>
+                      <span className="feature-badge">{t.hero.serviceRecordsBadge}</span>
+                    </div>
+                    <p className="feature-desc">{t.hero.serviceRecordsDesc}</p>
+                  </div>
                 </div>
               </div>
 
-              {/* Live Session Simulation Preview */}
+              {/* Consultation Room Security & Gateway Link */}
               <div className="consult-session-preview">
                 <div className="session-status-row">
                   <div className="pulse-signal">
                     <span className="pulse-dot"></span>
-                    <span className="session-text">Encrypted HD Room Ready</span>
+                    <span className="session-text">Encrypted 256-Bit SSL Session</span>
                   </div>
-                  <span className="session-codec">1080p • 60fps</span>
+                  <span className="session-codec">1080p HD Ready</span>
                 </div>
 
-                <div className="vitals-strip">
-                  <div className="vital-item">
-                    <HeartPulseIcon size={16} className="text-rose-500" />
-                    <span className="vital-label">Vitals Sync:</span>
-                    <strong className="vital-val">Active</strong>
-                  </div>
-                  <div className="vital-item">
-                    <PrescriptionIcon size={16} className="text-sky-600" />
-                    <span className="vital-label">Rx Routing:</span>
-                    <strong className="vital-val">Instant</strong>
-                  </div>
-                </div>
-
-                <a href="#find-doctors" className="btn btn-primary btn-block">
-                  <VideoIcon size={18} />
-                  <span>Connect With Dr. Chen</span>
-                </a>
+                <Link to="/doctors" className="btn btn-primary btn-block">
+                  <ArrowRightIcon size={18} />
+                  <span>{t.hero.showcaseCta}</span>
+                </Link>
               </div>
             </div>
 
@@ -168,8 +186,8 @@ export const Hero = () => {
                 <PrescriptionIcon size={18} className="text-teal" />
               </div>
               <div className="float-badge-text">
-                <span className="float-title">E-Prescription Sent</span>
-                <span className="float-subtitle">Direct to local pharmacy</span>
+                <span className="float-title">{t.hero.floatRxTitle}</span>
+                <span className="float-subtitle">{t.hero.floatRxSub}</span>
               </div>
             </div>
 
@@ -179,8 +197,8 @@ export const Hero = () => {
                 <ShieldCheckIcon size={18} className="text-sky" />
               </div>
               <div className="float-badge-text">
-                <span className="float-title">100% Confidential</span>
-                <span className="float-subtitle">Encrypted &amp; HIPAA-aligned</span>
+                <span className="float-title">{t.hero.floatSecurityTitle}</span>
+                <span className="float-subtitle">{t.hero.floatSecuritySub}</span>
               </div>
             </div>
           </div>

@@ -1,39 +1,17 @@
 import { AwardIcon, ClockIcon, StarIcon, HeartPulseIcon } from './Icons'
+import { useLanguage } from '../context/useLanguage'
 
-const STATS = [
-  {
-    number: '1,200+',
-    label: 'Licensed Providers',
-    description: 'Board-certified across 30+ medical specialties',
-    icon: AwardIcon,
-  },
-  {
-    number: '< 15 min',
-    label: 'Average Wait Time',
-    description: 'Instant connect for on-demand virtual urgent care',
-    icon: ClockIcon,
-  },
-  {
-    number: '98.7%',
-    label: 'Patient Satisfaction',
-    description: 'Rated 4.9/5 stars across 28,000+ verified reviews',
-    icon: StarIcon,
-  },
-  {
-    number: '250,000+',
-    label: 'Completed Visits',
-    description: 'Trusted by families and professionals nationwide',
-    icon: HeartPulseIcon,
-  },
-]
+const STAT_ICONS = [AwardIcon, ClockIcon, StarIcon, HeartPulseIcon]
 
 export const Stats = () => {
+  const { t } = useLanguage()
+
   return (
     <section className="stats-section">
       <div className="container">
         <div className="stats-grid">
-          {STATS.map((stat) => {
-            const Icon = stat.icon
+          {t.stats.items.map((stat, idx) => {
+            const Icon = STAT_ICONS[idx] || AwardIcon
             return (
               <div key={stat.label} className="stat-card">
                 <div className="stat-icon-wrap">

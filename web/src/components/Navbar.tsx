@@ -1,9 +1,26 @@
 import { useState, useEffect } from 'react'
-import { LogoIcon, MenuIcon, CloseIcon, ArrowRightIcon } from './Icons'
+import { Link, NavLink } from 'react-router-dom'
+import {
+  LogoIcon,
+  MenuIcon,
+  CloseIcon,
+  ArrowRightIcon,
+  SunIcon,
+  MoonIcon,
+  GlobeIcon,
+} from './Icons'
+import { useLanguage } from '../context/useLanguage'
+import { useTheme } from '../context/useTheme'
 
-export const Navbar = () => {
+interface NavbarProps {
+  onOpenAuthNotice?: (type: 'login' | 'register') => void
+}
+
+export const Navbar = ({ onOpenAuthNotice }: NavbarProps) => {
   const [isScrolled, setIsScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const { t, language, toggleLanguage } = useLanguage()
+  const { theme, toggleTheme } = useTheme()
 
   useEffect(() => {
     const handleScroll = () => {
@@ -17,125 +34,179 @@ export const Navbar = () => {
     <header className={`navbar-wrapper ${isScrolled ? 'scrolled' : ''}`}>
       <div className="container nav-container">
         {/* Brand */}
-        <a href="#" className="nav-brand" aria-label="MeetDoc Home">
+        <Link to="/" className="nav-brand" aria-label="MeetDoc Home">
           <LogoIcon size={34} />
           <div className="brand-text">
             <span className="brand-title">
               Meet<span className="brand-accent">Doc</span>
             </span>
-            <span className="brand-tag">Telehealth</span>
+            <span className="brand-tag">{t.nav.brandTag}</span>
           </div>
-        </a>
+        </Link>
 
         {/* Desktop Nav Links */}
         <nav className="nav-links" aria-label="Primary navigation">
-          <a href="#home" className="nav-link active">Home</a>
-          <a href="#find-doctors" className="nav-link">Find Doctors</a>
-          <a href="#how-it-works" className="nav-link">How It Works</a>
-          <a href="#specialties" className="nav-link">Specialties</a>
-          <a href="#benefits" className="nav-link">Key Benefits</a>
-          <a href="#faq" className="nav-link">FAQ</a>
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+          >
+            {t.nav.home}
+          </NavLink>
+          <NavLink
+            to="/doctors"
+            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+          >
+            {t.nav.findDoctors}
+          </NavLink>
+          <a href="/#how-it-works" className="nav-link">
+            {t.nav.howItWorks}
+          </a>
+          <NavLink
+            to="/about"
+            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+          >
+            {t.nav.aboutUs}
+          </NavLink>
+          <NavLink
+            to="/faq"
+            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+          >
+            {t.nav.faq}
+          </NavLink>
         </nav>
 
-        {/* Auth / Action CTA */}
+        {/* Action Controls & Utilities */}
         <div className="nav-actions">
+          {/* Language Switcher */}
           <button
             type="button"
+            className="btn-util-pill lang-pill"
+            onClick={toggleLanguage}
+            aria-label={t.nav.langSwitch}
+            title={t.nav.langSwitch}
+          >
+            <GlobeIcon size={16} />
+            <span className="lang-text">{language === 'en' ? 'বাংলা' : 'EN'}</span>
+          </button>
+
+          {/* Theme Toggle (Light / Dark) */}
+          <button
+            type="button"
+            className="btn-util-pill theme-pill"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? t.nav.themeToggleLight : t.nav.themeToggleDark}
+            title={theme === 'dark' ? t.nav.themeToggleLight : t.nav.themeToggleDark}
+          >
+            {theme === 'dark' ? <SunIcon size={18} /> : <MoonIcon size={18} />}
+          </button>
+
+          {/* Dedicated Auth Links */}
+          <Link
+            to="/login"
             className="btn btn-ghost"
-            onClick={() => alert('Authentication will be connected to Supabase in the next phase.')}
+            onClick={() => onOpenAuthNotice?.('login')}
           >
-            Login
-          </button>
-          <button
-            type="button"
+            {t.nav.login}
+          </Link>
+          <Link
+            to="/register"
             className="btn btn-primary"
-            onClick={() => alert('Patient and Doctor registration will be enabled in the upcoming milestone.')}
+            onClick={() => onOpenAuthNotice?.('register')}
           >
-            <span>Register</span>
+            <span>{t.nav.register}</span>
             <ArrowRightIcon size={16} />
-          </button>
+          </Link>
         </div>
 
-        {/* Mobile Menu Toggle Button */}
-        <button
-          type="button"
-          className="mobile-toggle"
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          aria-expanded={mobileMenuOpen}
-          aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-        >
-          {mobileMenuOpen ? <CloseIcon size={24} /> : <MenuIcon size={24} />}
-        </button>
+        {/* Mobile Header Controls */}
+        <div className="mobile-header-controls">
+          <button
+            type="button"
+            className="btn-util-pill lang-pill mobile-util"
+            onClick={toggleLanguage}
+            aria-label={t.nav.langSwitch}
+          >
+            <span className="lang-text">{language === 'en' ? 'বাংলা' : 'EN'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn-util-pill theme-pill mobile-util"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? t.nav.themeToggleLight : t.nav.themeToggleDark}
+          >
+            {theme === 'dark' ? <SunIcon size={18} /> : <MoonIcon size={18} />}
+          </button>
+
+          <button
+            type="button"
+            className="mobile-toggle"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-expanded={mobileMenuOpen}
+            aria-label={mobileMenuOpen ? t.nav.mobileMenuClose : t.nav.mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <CloseIcon size={24} /> : <MenuIcon size={24} />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="mobile-menu" role="dialog" aria-modal="true">
           <nav className="mobile-nav-links">
-            <a
-              href="#home"
+            <Link
+              to="/"
               className="mobile-nav-link"
               onClick={() => setMobileMenuOpen(false)}
             >
-              Home
-            </a>
-            <a
-              href="#find-doctors"
+              {t.nav.home}
+            </Link>
+            <Link
+              to="/doctors"
               className="mobile-nav-link"
               onClick={() => setMobileMenuOpen(false)}
             >
-              Find Doctors
-            </a>
+              {t.nav.findDoctors}
+            </Link>
             <a
-              href="#how-it-works"
+              href="/#how-it-works"
               className="mobile-nav-link"
               onClick={() => setMobileMenuOpen(false)}
             >
-              How It Works
+              {t.nav.howItWorks}
             </a>
-            <a
-              href="#specialties"
+            <Link
+              to="/about"
               className="mobile-nav-link"
               onClick={() => setMobileMenuOpen(false)}
             >
-              Specialties
-            </a>
-            <a
-              href="#benefits"
+              {t.nav.aboutUs}
+            </Link>
+            <Link
+              to="/faq"
               className="mobile-nav-link"
               onClick={() => setMobileMenuOpen(false)}
             >
-              Key Benefits
-            </a>
-            <a
-              href="#faq"
-              className="mobile-nav-link"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              FAQ
-            </a>
+              {t.nav.faq}
+            </Link>
           </nav>
+
           <div className="mobile-actions">
-            <button
-              type="button"
+            <Link
+              to="/login"
               className="btn btn-outline w-full"
-              onClick={() => {
-                setMobileMenuOpen(false)
-                alert('Authentication will be connected to Supabase in the next phase.')
-              }}
+              onClick={() => setMobileMenuOpen(false)}
             >
-              Login
-            </button>
-            <button
-              type="button"
+              {t.nav.login}
+            </Link>
+            <Link
+              to="/register"
               className="btn btn-primary w-full"
-              onClick={() => {
-                setMobileMenuOpen(false)
-                alert('Patient and Doctor registration will be enabled in the upcoming milestone.')
-              }}
+              onClick={() => setMobileMenuOpen(false)}
             >
-              Register Account
-            </button>
+              {t.nav.registerAccount}
+            </Link>
           </div>
         </div>
       )}

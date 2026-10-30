@@ -5,62 +5,27 @@ import {
   ChatIcon,
   CheckCircleIcon,
 } from './Icons'
+import { useLanguage } from '../context/useLanguage'
 
-const STEPS = [
-  {
-    stepNumber: '01',
-    title: 'Choose Your Specialist',
-    description:
-      'Search through board-certified physicians, therapists, and specialists. Filter by availability, language, and verified patient reviews.',
-    icon: UserIcon,
-    badgeText: 'Over 30 Specialties',
-    highlights: ['Vetted credentials', 'Real patient ratings', 'Filter by language'],
-  },
-  {
-    stepNumber: '02',
-    title: 'Connect in HD Video',
-    description:
-      'Join your private, secure virtual exam room in under 15 minutes. No extra software needed—join directly from any phone, tablet, or browser.',
-    icon: VideoIcon,
-    badgeText: 'Zero Waiting Rooms',
-    highlights: ['HIPAA encrypted', 'Crystal-clear audio/video', 'Device agnostic'],
-  },
-  {
-    stepNumber: '03',
-    title: 'Receive Care & Prescriptions',
-    description:
-      'Discuss your symptoms, receive an accurate medical diagnosis, and have official e-prescriptions routed straight to your local pharmacy.',
-    icon: PrescriptionIcon,
-    badgeText: 'Instant Pharmacy Routing',
-    highlights: ['E-prescriptions', 'Doctor medical notes', 'Personal care roadmap'],
-  },
-  {
-    stepNumber: '04',
-    title: 'Continuous Follow-Up',
-    description:
-      'Access your encrypted health records, review consultation notes, and send follow-up questions to your provider anytime.',
-    icon: ChatIcon,
-    badgeText: 'Ongoing Support',
-    highlights: ['Direct chat follow-up', 'Exportable clinical notes', 'Care team sync'],
-  },
-]
+const STEP_ICONS = [UserIcon, VideoIcon, PrescriptionIcon, ChatIcon]
 
 export const HowItWorks = () => {
+  const { t } = useLanguage()
+
   return (
     <section id="how-it-works" className="how-it-works-section">
       <div className="container">
         <div className="section-header text-center">
-          <span className="section-eyebrow">Simple &amp; Seamless</span>
-          <h2 className="section-heading">How MeetDoc Works</h2>
+          <span className="section-eyebrow">{t.howItWorks.eyebrow}</span>
+          <h2 className="section-heading">{t.howItWorks.heading}</h2>
           <p className="section-subheading">
-            Getting professional medical care shouldn’t require waiting hours in a clinic.
-            Experience modern healthcare in 4 straightforward steps.
+            {t.howItWorks.subheading}
           </p>
         </div>
 
         <div className="steps-grid">
-          {STEPS.map((step, idx) => {
-            const IconComponent = step.icon
+          {t.howItWorks.steps.map((step, idx) => {
+            const IconComponent = STEP_ICONS[idx] || UserIcon
             return (
               <div key={step.stepNumber} className="step-card">
                 <div className="step-card-top">
@@ -83,7 +48,7 @@ export const HowItWorks = () => {
                   ))}
                 </ul>
 
-                {idx < STEPS.length - 1 && <div className="step-connector-line"></div>}
+                {idx < t.howItWorks.steps.length - 1 && <div className="step-connector-line"></div>}
               </div>
             )
           })}

@@ -1,0 +1,277 @@
+export interface TranslationSchema {
+  nav: {
+    brandTag: string
+    home: string
+    findDoctors: string
+    howItWorks: string
+    specialties: string
+    benefits: string
+    aboutUs: string
+    faq: string
+    login: string
+    register: string
+    registerAccount: string
+    themeToggleLight: string
+    themeToggleDark: string
+    langSwitch: string
+    langCurrent: string
+    mobileMenuOpen: string
+    mobileMenuClose: string
+  }
+  hero: {
+    badgeText: string
+    titlePart1: string
+    titleHighlight: string
+    subtitle: string
+    ctaFind: string
+    ctaHow: string
+    ratingNum: string
+    ratingSub: string
+    hipaaTitle: string
+    hipaaSub: string
+    waitTitle: string
+    waitSub: string
+    showcaseTitle: string
+    showcaseTag: string
+    showcaseStatus: string
+    serviceVideoTitle: string
+    serviceVideoDesc: string
+    serviceVideoBadge: string
+    serviceSpecialistTitle: string
+    serviceSpecialistDesc: string
+    serviceSpecialistBadge: string
+    serviceRxTitle: string
+    serviceRxDesc: string
+    serviceRxBadge: string
+    serviceRecordsTitle: string
+    serviceRecordsDesc: string
+    serviceRecordsBadge: string
+    showcaseCta: string
+    floatRxTitle: string
+    floatRxSub: string
+    floatSecurityTitle: string
+    floatSecuritySub: string
+  }
+  search: {
+    eyebrow: string
+    title: string
+    subtitle: string
+    placeholder: string
+    allSpecialties: string
+    searchBtn: string
+    feedbackMsg: (term: string) => string
+    popularLabel: string
+    tags: string[]
+    specialtiesList: string[]
+    assurance1: string
+    assurance2: string
+    assurance3: string
+  }
+  howItWorks: {
+    eyebrow: string
+    heading: string
+    subheading: string
+    steps: Array<{
+      stepNumber: string
+      title: string
+      description: string
+      badgeText: string
+      highlights: string[]
+    }>
+  }
+  specialties: {
+    eyebrow: string
+    heading: string
+    subheading: string
+    consultBtn: string
+    popularTag: string
+    items: Array<{
+      title: string
+      description: string
+      wait: string
+      popular: boolean
+    }>
+  }
+  benefits: {
+    eyebrow: string
+    heading: string
+    subheading: string
+    verifiedStandard: string
+    items: Array<{
+      title: string
+      description: string
+      badge: string
+    }>
+  }
+  stats: {
+    items: Array<{
+      number: string
+      label: string
+      description: string
+    }>
+  }
+  testimonials: {
+    eyebrow: string
+    heading: string
+    subheading: string
+    verifiedVisit: string
+    items: Array<{
+      author: string
+      role: string
+      location: string
+      rating: number
+      title: string
+      comment: string
+      consultType: string
+    }>
+  }
+  faq: {
+    eyebrow: string
+    heading: string
+    subheading: string
+    items: Array<{
+      question: string
+      answer: string
+    }>
+  }
+  cta: {
+    eyebrow: string
+    heading: string
+    description: string
+    btnFind: string
+    btnRegister: string
+    badge1: string
+    badge2: string
+    badge3: string
+  }
+  footer: {
+    emergencyTag: string
+    emergencyText: string
+    bio: string
+    hipaaAligned: string
+    sslEncrypted: string
+    colPatients: string
+    colSpecialties: string
+    colProviders: string
+    colContact: string
+    phoneLabel: string
+    emailLabel: string
+    hoursLabel: string
+    hoursVal: string
+    socialHeading: string
+    rightsReserved: string
+    privacy: string
+    terms: string
+    hipaa: string
+    accessibility: string
+    unconfiguredNotice: string
+  }
+  authNotice: {
+    title: string
+    loginMessage: string
+    registerMessage: string
+    ctaMessage: string
+    scheduledFor: string
+    closeBtn: string
+  }
+  doctorsPage: {
+    eyebrow: string
+    title: string
+    subtitle: string
+    searchPlaceholder: string
+    filterSpecialty: string
+    filterAvailability: string
+    filterGender: string
+    allSpecialties: string
+    availAll: string
+    availToday: string
+    availOnline: string
+    genderAll: string
+    genderFemale: string
+    genderMale: string
+    resultsCount: (count: number) => string
+    onlineNow: string
+    offline: string
+    yearsExp: string
+    verifiedBadge: string
+    feeLabel: string
+    nextAvailable: string
+    languagesLabel: string
+    bookBtn: string
+    loginToBookTitle: string
+    loginToBookDesc: string
+    loginToBookBtn: string
+    cancelBtn: string
+    noResultsTitle: string
+    noResultsDesc: string
+    resetFilters: string
+  }
+  aboutPage: {
+    eyebrow: string
+    title: string
+    subtitle: string
+    missionTitle: string
+    missionDesc: string
+    visionTitle: string
+    visionDesc: string
+    qualityTitle: string
+    qualityDesc: string
+    securityTitle: string
+    securityDesc: string
+    statsDoctors: string
+    statsSpecialties: string
+    statsSatisfaction: string
+    statsSecurity: string
+    pillarsHeading: string
+    pillar1Title: string
+    pillar1Desc: string
+    pillar2Title: string
+    pillar2Desc: string
+    pillar3Title: string
+    pillar3Desc: string
+    ctaHeading: string
+    ctaDesc: string
+    ctaBtn: string
+  }
+  faqPage: {
+    eyebrow: string
+    title: string
+    subtitle: string
+    searchPlaceholder: string
+    categories: {
+      all: string
+      general: string
+      consults: string
+      rx: string
+      privacy: string
+      billing: string
+    }
+    noResults: string
+  }
+  auth: {
+    loginTitle: string
+    loginSubtitle: string
+    emailLabel: string
+    passwordLabel: string
+    rememberMe: string
+    forgotPassword: string
+    signInBtn: string
+    noAccount: string
+    registerLink: string
+    registerTitle: string
+    registerSubtitle: string
+    tabPatient: string
+    tabDoctor: string
+    nameLabel: string
+    confirmPasswordLabel: string
+    licenseLabel: string
+    specialtyLabel: string
+    termsAgreement: string
+    createAccountBtn: string
+    haveAccount: string
+    loginLink: string
+    supabaseNoticeTitle: string
+    supabaseNoticeDesc: string
+    mockSubmitNotice: string
+  }
+}

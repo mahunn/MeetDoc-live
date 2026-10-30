@@ -1,47 +1,54 @@
+import { Link } from 'react-router-dom'
 import { SearchIcon, ArrowRightIcon, ShieldCheckIcon, ClockIcon } from './Icons'
+import { useLanguage } from '../context/useLanguage'
 
-export const CtaSection = () => {
+interface CtaSectionProps {
+  onOpenAuthNotice: (type: 'register') => void
+}
+
+export const CtaSection = ({ onOpenAuthNotice }: CtaSectionProps) => {
+  const { t } = useLanguage()
+
   return (
     <section className="cta-section">
       <div className="container">
         <div className="cta-card">
           <div className="cta-card-content">
-            <span className="cta-eyebrow">Start Feeling Better Today</span>
+            <span className="cta-eyebrow">{t.cta.eyebrow}</span>
             <h2 className="cta-heading">
-              Ready to Speak with a Board-Certified Doctor?
+              {t.cta.heading}
             </h2>
             <p className="cta-description">
-              Connect in under 15 minutes. No waiting rooms, no stressful traffic,
-              and no surprises. Accessible, compassionate healthcare on your schedule.
+              {t.cta.description}
             </p>
 
             <div className="cta-buttons">
-              <a href="#find-doctors" className="btn btn-white btn-lg">
+              <Link to="/doctors" className="btn btn-white btn-lg">
                 <SearchIcon size={20} className="text-teal" />
-                <span>Find a Doctor Now</span>
+                <span>{t.cta.btnFind}</span>
                 <ArrowRightIcon size={18} />
-              </a>
+              </Link>
               <button
                 type="button"
                 className="btn btn-translucent btn-lg"
-                onClick={() => alert('Registration flow will be integrated with Supabase.')}
+                onClick={() => onOpenAuthNotice('register')}
               >
-                <span>Create Free Patient Account</span>
+                <span>{t.cta.btnRegister}</span>
               </button>
             </div>
 
             <div className="cta-badges">
               <div className="cta-badge-item">
                 <ShieldCheckIcon size={18} />
-                <span>HIPAA Compliant &amp; Private</span>
+                <span>{t.cta.badge1}</span>
               </div>
               <div className="cta-badge-item">
                 <ClockIcon size={18} />
-                <span>Available 24/7/365</span>
+                <span>{t.cta.badge2}</span>
               </div>
               <div className="cta-badge-item">
                 <span className="badge-bullet">•</span>
-                <span>Direct Pharmacy Routing</span>
+                <span>{t.cta.badge3}</span>
               </div>
             </div>
           </div>
