@@ -1,0 +1,273 @@
+import 'package:flutter/material.dart';
+import '../../models/models.dart';
+import '../../state/app_state.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/localization/app_translations.dart';
+
+class BookingPaymentSheet extends StatefulWidget {
+  final Doctor doctor;
+  final String date;
+  final String time;
+  final AppState state;
+  final VoidCallback onSuccess;
+
+  const BookingPaymentSheet({
+    super.key,
+    required this.doctor,
+    required this.date,
+    required this.time,
+    required this.state,
+    required this.onSuccess,
+  });
+
+  @override
+  State<BookingPaymentSheet> createState() => _BookingPaymentSheetState();
+}
+
+class _BookingPaymentSheetState extends State<BookingPaymentSheet> {
+  String _selectedMethod = 'bKash';
+  final _reasonController = TextEditingController();
+  bool _isProcessing = false;
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  void _handleConfirm() {
+    setState(() => _isProcessing = true);
+
+    Future.delayed(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      final ok = widget.state.bookAppointment(
+        doctor: widget.doctor,
+        date: widget.date,
+        time: widget.time,
+        paymentMethod: _selectedMethod,
+        reasonForVisit: _reasonController.text.trim(),
+      );
+
+      setState(() => _isProcessing = false);
+
+      if (ok) {
+        Navigator.pop(context); // Close sheet
+        widget.onSuccess();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = widget.state.language;
+    final fee = widget.doctor.consultationFee;
+    final doctorShare = (fee * 0.75).round();
+    final platformFee = fee - doctorShare;
+
+    return Container(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardTheme.color,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              AppTranslations.get('paymentSummary', lang),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+
+            // Doctor details card
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: AppColors.primary,
+                    child: Text(
+                      widget.doctor.name.substring(4, 5),
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          lang == 'bn' ? widget.doctor.nameBn : widget.doctor.name,
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                        Text(
+                          lang == 'bn' ? widget.doctor.specialtyBn : widget.doctor.specialty,
+                          style: const TextStyle(fontSize: 12, color: AppColors.lightTextMuted),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(Icons.event, size: 14, color: AppColors.primary),
+                            const SizedBox(width: 4),
+                            Text('${widget.date} • ${widget.time}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Reason for visit input
+            TextField(
+              controller: _reasonController,
+              decoration: InputDecoration(
+                labelText: lang == 'bn' ? 'পরামর্শের কারণ / লক্ষণ' : 'Reason for Visit / Symptoms',
+                hintText: lang == 'bn' ? 'যেমন: জ্বর ও কাশি ৩ দিন ধরে' : 'e.g. Mild fever and sore throat',
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Fee breakdown
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                border: Border.all(color: AppColors.lightBorder),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(AppTranslations.get('doctorShare', lang), style: const TextStyle(fontSize: 13)),
+                      Text('৳$doctorShare', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(AppTranslations.get('platformFee', lang), style: const TextStyle(fontSize: 13)),
+                      Text('৳$platformFee', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                  const Divider(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        AppTranslations.get('totalAmount', lang),
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        '৳$fee',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.primary),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Payment method selector
+            Text(
+              AppTranslations.get('payWith', lang),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _buildMethodCard('bKash', const Color(0xFFD12053)),
+                const SizedBox(width: 8),
+                _buildMethodCard('Nagad', const Color(0xFFF7941D)),
+                const SizedBox(width: 8),
+                _buildMethodCard('Card', AppColors.accent),
+              ],
+            ),
+            const SizedBox(height: 20),
+
+            // Pay button
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton(
+                onPressed: _isProcessing ? null : _handleConfirm,
+                child: _isProcessing
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : Text(
+                        '${AppTranslations.get('confirmAndPay', lang)} (৳$fee)',
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMethodCard(String label, Color brandColor) {
+    final isSelected = _selectedMethod == label;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _selectedMethod = label),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: isSelected ? brandColor.withValues(alpha: 0.12) : Colors.transparent,
+            border: Border.all(
+              color: isSelected ? brandColor : AppColors.lightBorder,
+              width: isSelected ? 2 : 1,
+            ),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            children: [
+              Icon(Icons.payment_rounded, color: brandColor, size: 20),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                  color: isSelected ? brandColor : AppColors.lightTextBody,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

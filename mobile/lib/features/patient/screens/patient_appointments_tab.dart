@@ -1,0 +1,422 @@
+import 'package:flutter/material.dart';
+import '../../../models/models.dart';
+import '../../../data/mock_data.dart';
+import '../../../state/app_state.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/localization/app_translations.dart';
+import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/consultation_room_view.dart';
+import '../../../shared/widgets/slot_picker_sheet.dart';
+
+class PatientAppointmentsTab extends StatefulWidget {
+  final AppState state;
+
+  const PatientAppointmentsTab({super.key, required this.state});
+
+  @override
+  State<PatientAppointmentsTab> createState() => _PatientAppointmentsTabState();
+}
+
+class _PatientAppointmentsTabState extends State<PatientAppointmentsTab> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 4, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  void _showCancelDialog(Appointment apt) {
+    final lang = widget.state.language;
+    final aptDate = DateTime.tryParse(apt.date) ?? DateTime.now();
+    final now = DateTime.now();
+    final hoursDiff = aptDate.difference(now).inHours;
+    final isOver24h = hoursDiff >= 24;
+
+    final reasonController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          lang == 'bn' ? 'অ্যাপয়েন্টমেন্ট বাতিলকরণ' : 'Cancel Appointment',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isOver24h ? Colors.green.withValues(alpha: 0.1) : Colors.red.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                isOver24h
+                    ? (lang == 'bn'
+                        ? 'নীতিমালা: ২৪ ঘণ্টার বেশি পূর্বে বাতিল করায় ৮০% রিফান্ড (৳${(apt.consultationFee * 0.8).round()}) প্রদান করা হবে।'
+                        : 'Policy: Cancelling >24 hours prior offers an 80% partial refund (৳${(apt.consultationFee * 0.8).round()}).')
+                    : (lang == 'bn'
+                        ? 'সতর্কতা: ২৪ ঘণ্টার কম সময়ে বাতিল করায় কোনো রিফান্ড প্রযোজ্য নয়।'
+                        : 'Warning: Cancelling less than 24 hours prior forfeits the consultation fee.'),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: isOver24h ? Colors.green[800] : Colors.red[800],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              decoration: InputDecoration(
+                labelText: lang == 'bn' ? 'বাতিলের কারণ' : 'Reason for Cancellation',
+                hintText: lang == 'bn' ? 'জরুরি কারণ উল্লেখ করুন' : 'e.g. Schedule emergency',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(AppTranslations.get('cancel', lang)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () {
+              widget.state.cancelAppointment(
+                apt.id,
+                reasonController.text.trim().isNotEmpty ? reasonController.text.trim() : 'Patient cancelled visit',
+                isOver24h,
+              );
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(lang == 'bn' ? 'অ্যাপয়েন্টমেন্ট বাতিল করা হয়েছে' : 'Appointment cancelled successfully.'),
+                ),
+              );
+            },
+            child: Text(lang == 'bn' ? 'বাতিল নিশ্চিত করুন' : 'Confirm Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showRescheduleDialog(Appointment apt) {
+    final lang = widget.state.language;
+    final aptDate = DateTime.tryParse(apt.date) ?? DateTime.now();
+    final now = DateTime.now();
+    final canReschedule = aptDate.difference(now).inHours >= 24;
+
+    if (!canReschedule) {
+      showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: Text(lang == 'bn' ? 'পুনর্নির্ধারণ সম্ভব নয়' : 'Rescheduling Not Permitted'),
+          content: Text(
+            lang == 'bn'
+                ? 'অ্যাপয়েন্টমেন্ট শুরুর অন্তত ২৪ ঘণ্টা পূর্বে পুনর্নির্ধারণ করা আবশ্যক।'
+                : 'Rescheduling is permitted only at least 1 calendar day (24h) in advance.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
+          ],
+        ),
+      );
+      return;
+    }
+
+    // Open Doctor Slot Picker with Reschedule flag
+    final doctor = widget.state.doctors.firstWhere(
+      (d) => d.id == apt.doctorId,
+      orElse: () => widget.state.doctors.first,
+    );
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => SlotPickerSheet(
+        doctor: doctor,
+        state: widget.state,
+        onBookingComplete: () {
+          // In SlotPickerSheet, when confirmed, it charges ৳300 reschedule fee
+          widget.state.rescheduleAppointment(
+            appointmentId: apt.id,
+            newDate: getRelativeDate(2),
+            newTime: '11:00',
+          );
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(lang == 'bn'
+                  ? 'অ্যাপয়েন্টমেন্ট পুনর্নির্ধারিত হয়েছে (ফি: ৳৩০০)'
+                  : 'Rescheduled successfully (Reschedule fee: ৳300 charged).'),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = widget.state.language;
+    final patientId = widget.state.currentPatient.id;
+
+    final upcomingList = widget.state.appointments
+        .where((a) => a.patientId == patientId && a.status == 'UPCOMING')
+        .toList();
+
+    final completedList = widget.state.appointments
+        .where((a) => a.patientId == patientId && a.status == 'COMPLETED')
+        .toList();
+
+    final cancelledList = widget.state.appointments
+        .where((a) => a.patientId == patientId && a.status == 'CANCELLED')
+        .toList();
+
+    final noShowList = widget.state.appointments
+        .where((a) => a.patientId == patientId && a.status == 'NO_SHOW')
+        .toList();
+
+    return Column(
+      children: [
+        // Tab Bar
+        Container(
+          color: Theme.of(context).cardTheme.color,
+          child: TabBar(
+            controller: _tabController,
+            labelColor: AppColors.primary,
+            unselectedLabelColor: AppColors.lightTextMuted,
+            indicatorColor: AppColors.primary,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [
+              Tab(text: '${AppTranslations.get('status_UPCOMING', lang)} (${upcomingList.length})'),
+              Tab(text: '${AppTranslations.get('status_COMPLETED', lang)} (${completedList.length})'),
+              Tab(text: '${AppTranslations.get('status_CANCELLED', lang)} (${cancelledList.length})'),
+              Tab(text: '${AppTranslations.get('status_NO_SHOW', lang)} (${noShowList.length})'),
+            ],
+          ),
+        ),
+
+        // Tab Content
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildAppointmentList(upcomingList, isUpcoming: true),
+              _buildAppointmentList(completedList),
+              _buildAppointmentList(cancelledList),
+              _buildAppointmentList(noShowList),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAppointmentList(List<Appointment> list, {bool isUpcoming = false}) {
+    final lang = widget.state.language;
+
+    if (list.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.event_busy_rounded, size: 48, color: AppColors.lightTextMuted),
+            const SizedBox(height: 10),
+            Text(
+              lang == 'bn' ? 'কোনো অ্যাপয়েন্টমেন্ট পাওয়া যায়নি' : 'No appointments in this category',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: list.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (context, idx) {
+        final apt = list[idx];
+        final canJoin = widget.state.canJoinCall(apt);
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardTheme.color,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.lightBorder),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.02),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    apt.id,
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary, fontSize: 13),
+                  ),
+                  StatusBadge(status: apt.status, language: lang),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                lang == 'bn' ? apt.doctorNameBn : apt.doctorName,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              Text(
+                lang == 'bn' ? apt.doctorSpecialtyBn : apt.doctorSpecialty,
+                style: const TextStyle(fontSize: 12, color: AppColors.lightTextMuted),
+              ),
+              const SizedBox(height: 10),
+
+              // Time and Fee Box
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.lightCardAlt,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.access_time_rounded, size: 14, color: AppColors.primary),
+                        const SizedBox(width: 4),
+                        Text('${apt.date} • ${apt.time}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                    Text(
+                      '৳${apt.consultationFee}',
+                      style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+
+              if (apt.isDelayed) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded, size: 14, color: Colors.amber),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Shifted by +${apt.delayMinutes} mins (${apt.delayReason ?? "Emergency"})',
+                        style: const TextStyle(fontSize: 11, color: Colors.amber, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              if (apt.prescription != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.medication_rounded, size: 16, color: AppColors.primary),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Prescription: ${apt.prescription!.diagnosis}',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              // Action Buttons
+              if (isUpcoming) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    // Join Call Button
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.video_call, size: 16),
+                        label: Text(canJoin
+                            ? AppTranslations.get('joinCall', lang)
+                            : (lang == 'bn' ? '১০ মি. পূর্বে সক্রিয়' : '10m Prior')),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: canJoin ? AppColors.success : Colors.grey,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        ),
+                        onPressed: canJoin
+                            ? () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ConsultationRoomView(
+                                      appointment: apt,
+                                      role: 'patient',
+                                    ),
+                                  ),
+                                );
+                              }
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    // Reschedule Button
+                    Expanded(
+                      flex: 1,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 8)),
+                        onPressed: () => _showRescheduleDialog(apt),
+                        child: Text(
+                          AppTranslations.get('reschedule', lang),
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    // Cancel Button
+                    IconButton(
+                      icon: const Icon(Icons.cancel_outlined, color: Colors.red, size: 20),
+                      onPressed: () => _showCancelDialog(apt),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { useSearchParams, useNavigate } from 'react-router-dom'
+import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import {
   SearchIcon,
   StarIcon,
@@ -327,15 +327,24 @@ export const DoctorsPage = () => {
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-book"
-                        onClick={() => handleOpenBooking(doc)}
-                        aria-label={`${t.doctorsPage.bookBtn} with ${docName}`}
-                      >
-                        <VideoIcon size={16} />
-                        <span>{t.doctorsPage.bookBtn}</span>
-                      </button>
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <Link
+                          to={`/doctors/${doc.id}`}
+                          className="btn btn-secondary"
+                          style={{ padding: '8px 12px', fontSize: '0.85rem' }}
+                        >
+                          {language === 'bn' ? 'প্রোফাইল ও স্লট' : 'View Profile & Slots'}
+                        </Link>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-book"
+                          onClick={() => handleOpenBooking(doc)}
+                          aria-label={`${t.doctorsPage.bookBtn} with ${docName}`}
+                        >
+                          <VideoIcon size={16} />
+                          <span>{t.doctorsPage.bookBtn}</span>
+                        </button>
+                      </div>
                     </div>
                   </article>
                 )

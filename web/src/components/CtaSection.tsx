@@ -3,10 +3,10 @@ import { SearchIcon, ArrowRightIcon, ShieldCheckIcon, ClockIcon } from './Icons'
 import { useLanguage } from '../context/useLanguage'
 
 interface CtaSectionProps {
-  onOpenAuthNotice: (type: 'register') => void
+  onOpenAuthNotice?: (type: 'register') => void
 }
 
-export const CtaSection = ({ onOpenAuthNotice }: CtaSectionProps) => {
+export const CtaSection = (_props: CtaSectionProps) => {
   const { t } = useLanguage()
 
   return (
@@ -28,13 +28,12 @@ export const CtaSection = ({ onOpenAuthNotice }: CtaSectionProps) => {
                 <span>{t.cta.btnFind}</span>
                 <ArrowRightIcon size={18} />
               </Link>
-              <button
-                type="button"
+              <Link
+                to="/login"
                 className="btn btn-translucent btn-lg"
-                onClick={() => onOpenAuthNotice('register')}
               >
                 <span>{t.cta.btnRegister}</span>
-              </button>
+              </Link>
             </div>
 
             <div className="cta-badges">

@@ -1,41 +1,58 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   LogoIcon,
-  ShieldCheckIcon,
-  InfoIcon,
+  UserIcon,
+  StethoscopeIcon,
+  AwardIcon,
+  ArrowRightIcon,
+  SparklesIcon,
 } from '../components/Icons'
 import { useLanguage } from '../context/useLanguage'
+import { useApp } from '../context/AppContext'
+import type { Role } from '../types/models'
 
 export const LoginPage = () => {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
+  const { setCurrentRole } = useApp()
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const redirectTarget = searchParams.get('redirect') || '/'
-  const bookingId = searchParams.get('book')
+  const initialRole = (searchParams.get('role') as Role) || 'patient'
 
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [rememberMe, setRememberMe] = useState(false)
+  const [selectedRole, setSelectedRole] = useState<Role>(initialRole)
+  const [email, setEmail] = useState('anisur.rahman@example.com')
+  const [password, setPassword] = useState('demo123456')
+  const [rememberMe, setRememberMe] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
-  const [submittedStatus, setSubmittedStatus] = useState<string | null>(null)
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    // Validation check
-    if (!email || !password) return
+  const handleRoleChange = (role: Role) => {
+    setSelectedRole(role)
+    if (role === 'patient') {
+      setEmail('anisur.rahman@example.com')
+    } else if (role === 'doctor') {
+      setEmail('dr.rafiqul@meetdoc.com.bd')
+    } else {
+      setEmail('admin@meetdoc.com.bd')
+    }
+  }
 
-    /**
-     * ========================================================================
-     * SUPABASE INTEGRATION HOOK
-     * ========================================================================
-     * In Phase 3, this handler connects directly to Supabase client:
-     * const { data, error } = await supabase.auth.signInWithPassword({
-     *   email,
-     *   password,
-     * })
-     * ========================================================================
-     */
-    setSubmittedStatus(t.auth.mockSubmitNotice)
+  const handleLogin = (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    setCurrentRole(selectedRole)
+    if (selectedRole === 'patient') {
+      navigate('/patient/dashboard')
+    } else if (selectedRole === 'doctor') {
+      navigate('/doctor/dashboard')
+    } else {
+      navigate('/admin/dashboard')
+    }
+  }
+
+  const handleDirectRoleJump = (role: Role) => {
+    setCurrentRole(role)
+    if (role === 'patient') navigate('/patient/dashboard')
+    else if (role === 'doctor') navigate('/doctor/dashboard')
+    else navigate('/admin/dashboard')
   }
 
   return (
@@ -55,36 +72,118 @@ export const LoginPage = () => {
             </Link>
 
             <h1 className="auth-heading">{t.auth.loginTitle}</h1>
-            <p className="auth-subheading">{t.auth.loginSubtitle}</p>
+            <p className="auth-subheading">
+              {language === 'bn'
+                ? 'ডেমো অ্যাকাউন্টে তাৎক্ষণিক প্রবেশ করতে আপনার পছন্দমতো রোল নির্বাচন করুন।'
+                : 'Select a role below for instant demo access without credentials.'}
+            </p>
           </div>
 
-          {/* Booking Context Banner (if user came from doctor card) */}
-          {bookingId && (
-            <div className="booking-intent-banner">
-              <ShieldCheckIcon size={18} className="text-teal" />
-              <span>Sign in to complete your appointment booking slot.</span>
-            </div>
-          )}
+          {/* Role Selector Tabs */}
+          <div className="demo-role-selector-wrap" style={{ marginBottom: '1.5rem' }}>
+            <label className="form-label" style={{ fontWeight: 600, display: 'block', marginBottom: '0.5rem' }}>
+              {language === 'bn' ? 'ব্যবহারকারী রোল নির্বাচন করুন:' : 'Select Demo User Role:'}
+            </label>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: '8px',
+                background: 'var(--color-bg-card-alt)',
+                padding: '4px',
+                borderRadius: '12px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => handleRoleChange('patient')}
+                className={`filter-btn-pill ${selectedRole === 'patient' ? 'active' : ''}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  padding: '10px 8px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: '0.875rem',
+                }}
+              >
+                <UserIcon size={16} />
+                <span>{t.dashboard.rolePatient}</span>
+              </button>
 
-          {/* Readiness Notice */}
-          <div className="supabase-readiness-pill">
-            <InfoIcon size={16} />
-            <div className="readiness-text">
-              <strong>{t.auth.supabaseNoticeTitle}</strong>
-              <p>{t.auth.supabaseNoticeDesc}</p>
+              <button
+                type="button"
+                onClick={() => handleRoleChange('doctor')}
+                className={`filter-btn-pill ${selectedRole === 'doctor' ? 'active' : ''}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  padding: '10px 8px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: '0.875rem',
+                }}
+              >
+                <StethoscopeIcon size={16} />
+                <span>{t.dashboard.roleDoctor}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleRoleChange('admin')}
+                className={`filter-btn-pill ${selectedRole === 'admin' ? 'active' : ''}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  padding: '10px 8px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  fontSize: '0.875rem',
+                }}
+              >
+                <AwardIcon size={16} />
+                <span>{t.dashboard.roleAdmin}</span>
+              </button>
             </div>
           </div>
 
-          {/* Submission Notice Banner */}
-          {submittedStatus && (
-            <div className="auth-feedback-banner animate-fadeIn" role="status">
-              <ShieldCheckIcon size={18} className="text-teal" />
-              <span>{submittedStatus}</span>
-            </div>
-          )}
+          {/* Quick Demo Access Pill */}
+          <div
+            style={{
+              padding: '10px 14px',
+              background: 'var(--color-sky-light)',
+              borderRadius: '10px',
+              border: '1px solid var(--color-primary-border)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              marginBottom: '1.25rem',
+              fontSize: '0.85rem',
+              color: 'var(--color-text-body)',
+            }}
+          >
+            <SparklesIcon size={18} className="text-teal" />
+            <span>
+              {language === 'bn'
+                ? `বর্তমান মোড: ${selectedRole === 'patient' ? 'রোগী ড্যাশবোর্ড' : selectedRole === 'doctor' ? 'চিকিৎসক ড্যাশবোর্ড' : 'অ্যাডমিন কনসোল'} (কোনো পাসওয়ার্ড লাগবে না)`
+                : `Target: ${selectedRole.toUpperCase()} Dashboard. No password required for demo.`}
+            </span>
+          </div>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="auth-form">
+          <form onSubmit={handleLogin} className="auth-form">
             <div className="form-group">
               <label htmlFor="login-email" className="form-label">
                 {t.auth.emailLabel}
@@ -92,10 +191,8 @@ export const LoginPage = () => {
               <input
                 id="login-email"
                 type="email"
-                required
                 autoComplete="email"
                 className="form-input"
-                placeholder="name@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -106,22 +203,16 @@ export const LoginPage = () => {
                 <label htmlFor="login-password" className="form-label">
                   {t.auth.passwordLabel}
                 </label>
-                <button
-                  type="button"
-                  className="btn-inline-link"
-                  onClick={() => alert('Password reset will be sent through Supabase Auth.')}
-                >
-                  {t.auth.forgotPassword}
-                </button>
+                <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                  (Demo: pre-filled)
+                </span>
               </div>
               <div className="password-input-wrap">
                 <input
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
-                  required
                   autoComplete="current-password"
                   className="form-input"
-                  placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
@@ -147,19 +238,53 @@ export const LoginPage = () => {
               </label>
             </div>
 
-            <button type="submit" className="btn btn-primary btn-block btn-lg">
-              <span>{t.auth.signInBtn}</span>
+            <button type="submit" className="btn btn-primary btn-block btn-lg" style={{ gap: '8px' }}>
+              <span>
+                {language === 'bn'
+                  ? `${selectedRole === 'patient' ? 'রোগী' : selectedRole === 'doctor' ? 'ডাক্তার' : 'অ্যাডমিন'} হিসেবে প্রবেশ করুন`
+                  : `Enter as ${selectedRole.toUpperCase()}`}
+              </span>
+              <ArrowRightIcon size={18} />
             </button>
           </form>
 
-          {/* Switch to Register */}
-          <div className="auth-footer-prompt text-center">
-            <span>{t.auth.noAccount}</span>{' '}
-            <Link
-              to={bookingId ? `/register?redirect=${redirectTarget}&book=${bookingId}` : '/register'}
-              className="auth-accent-link"
-            >
-              {t.auth.registerLink}
+          {/* Quick Instant Jump Cards */}
+          <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--color-border)' }}>
+            <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600, display: 'block', marginBottom: '0.75rem', textAlign: 'center' }}>
+              {language === 'bn' ? '১-ক্লিক ডেমো সরাসরি অ্যাক্সেস' : '1-Click Direct Demo Launch'}
+            </span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ fontSize: '0.8rem', padding: '8px 4px', textAlign: 'center', justifyContent: 'center' }}
+                onClick={() => handleDirectRoleJump('patient')}
+              >
+                👤 {t.dashboard.rolePatient}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ fontSize: '0.8rem', padding: '8px 4px', textAlign: 'center', justifyContent: 'center' }}
+                onClick={() => handleDirectRoleJump('doctor')}
+              >
+                🩺 {t.dashboard.roleDoctor}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ fontSize: '0.8rem', padding: '8px 4px', textAlign: 'center', justifyContent: 'center' }}
+                onClick={() => handleDirectRoleJump('admin')}
+              >
+                🛡️ {t.dashboard.roleAdmin}
+              </button>
+            </div>
+          </div>
+
+          {/* Return to Public Home */}
+          <div className="auth-footer-prompt text-center" style={{ marginTop: '1.25rem' }}>
+            <Link to="/" className="auth-accent-link">
+              ← {t.dashboard.backToHome}
             </Link>
           </div>
         </div>
@@ -167,4 +292,3 @@ export const LoginPage = () => {
     </div>
   )
 }
-

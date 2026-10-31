@@ -1,0 +1,474 @@
+import { useState, useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ClockIcon,
+  SearchIcon,
+  CloseIcon,
+} from '../../components/Icons'
+import { StatusBadge } from '../../components/common/StatusBadge'
+import { useLanguage } from '../../context/useLanguage'
+import { useApp } from '../../context/AppContext'
+import type { Appointment } from '../../types/models'
+
+export const DoctorAppointments = () => {
+  const { language } = useLanguage()
+  const { currentDoctor, appointments, doctorDelayAppointments } = useApp()
+
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'completed' | 'cancelled' | 'all'>('upcoming')
+  const [searchTerm, setSearchTerm] = useState('')
+
+  // Checkbox selection for single & bulk schedule delay push
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [showDelayModal, setShowDelayModal] = useState(false)
+  const [delayMinutes, setDelayMinutes] = useState<number>(30)
+  const [delayReason, setDelayReason] = useState('Emergency clinical rounds at medical college')
+  const [delayResultMsg, setDelayResultMsg] = useState<string | null>(null)
+
+  // Doctor appointments
+  const docAppointments = useMemo(() => {
+    return appointments.filter((a) => a.doctorId === currentDoctor.id)
+  }, [appointments, currentDoctor.id])
+
+  // Filtered by tab and search
+  const filtered = useMemo(() => {
+    return docAppointments.filter((a) => {
+      if (activeTab === 'upcoming' && a.status !== 'UPCOMING' && a.status !== 'RESCHEDULED') return false
+      if (activeTab === 'completed' && a.status !== 'COMPLETED') return false
+      if (activeTab === 'cancelled' && a.status !== 'CANCELLED' && a.status !== 'NO_SHOW') return false
+
+      if (searchTerm.trim()) {
+        const query = searchTerm.toLowerCase()
+        const matchesPat = a.patientName.toLowerCase().includes(query) || a.patientNameBn.includes(query)
+        const matchesId = a.id.toLowerCase().includes(query)
+        const matchesReason = a.reasonForVisit.toLowerCase().includes(query)
+        if (!matchesPat && !matchesId && !matchesReason) return false
+      }
+      return true
+    })
+  }, [docAppointments, activeTab, searchTerm])
+
+  const upcomingCount = docAppointments.filter((a) => a.status === 'UPCOMING' || a.status === 'RESCHEDULED').length
+  const completedCount = docAppointments.filter((a) => a.status === 'COMPLETED').length
+  const cancelledCount = docAppointments.filter((a) => a.status === 'CANCELLED' || a.status === 'NO_SHOW').length
+
+  const handleToggleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds(filtered.filter((a) => a.status === 'UPCOMING' || a.status === 'RESCHEDULED').map((a) => a.id))
+    } else {
+      setSelectedIds([])
+    }
+  }
+
+  const handleToggleSelectOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
+    )
+  }
+
+  // Pre-calculate Proposed Before/After Schedule Preview
+  const delayPreviewList = useMemo(() => {
+    return selectedIds.map((id) => {
+      const apt = docAppointments.find((a) => a.id === id)
+      if (!apt) return null
+
+      const [hStr, mStr] = apt.time.split(':')
+      const totalM = parseInt(hStr, 10) * 60 + parseInt(mStr, 10) + delayMinutes
+      const newH = Math.floor(totalM / 60)
+      const newM = totalM % 60
+      const newTimeFormatted = `${String(newH).padStart(2, '0')}:${String(newM).padStart(2, '0')}`
+
+      // Check 10:00 PM - 11:00 PM emergency buffer & overflow past 11:00 PM
+      const inSafetyBuffer = newH === 22 // 10 PM
+      const pastBufferConflict = newH >= 23 // past 11 PM -> cannot fit today
+
+      return {
+        apt,
+        originalTime: apt.time,
+        proposedTime: newTimeFormatted,
+        inSafetyBuffer,
+        pastBufferConflict,
+      }
+    }).filter(Boolean) as Array<{
+      apt: Appointment
+      originalTime: string
+      proposedTime: string
+      inSafetyBuffer: boolean
+      pastBufferConflict: boolean
+    }>
+  }, [selectedIds, docAppointments, delayMinutes])
+
+  const handleApplySchedulePush = () => {
+    const res = doctorDelayAppointments(selectedIds, delayMinutes, delayReason)
+    setDelayResultMsg(res.message)
+    setTimeout(() => {
+      setShowDelayModal(false)
+      setSelectedIds([])
+      setDelayResultMsg(null)
+    }, 2000)
+  }
+
+  return (
+    <div>
+      {/* Title & Bulk Action Button */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '12px',
+          marginBottom: '1.5rem',
+        }}
+      >
+        <div>
+          <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: 0, color: 'var(--color-text-title)' }}>
+            {language === 'bn' ? 'চিকিৎসক অ্যাপয়েন্টমেন্ট ও বিলম্ব নিয়ন্ত্রণ' : 'Appointment Operations & Schedule Push'}
+          </h2>
+          <span style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+            {language === 'bn'
+              ? 'রোগী সাক্ষাতকার পর্যালোচনা, ক্লিনিক্যাল বিলম্ব পুশ এবং সমন্বিত শিডিউল স্থানান্তর।'
+              : 'Manage patient consultation list, initiate single/bulk schedule delays, and review safe slot shifts.'}
+          </span>
+        </div>
+
+        {selectedIds.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setShowDelayModal(true)
+            }}
+            style={{ backgroundColor: '#c2410c', borderColor: '#c2410c', gap: '6px' }}
+          >
+            <ClockIcon size={16} />
+            <span>
+              {language === 'bn'
+                ? `${selectedIds.length}টি অ্যাপয়েন্টমেন্ট বিলম্বিত করুন`
+                : `Delay Selected (${selectedIds.length})`}
+            </span>
+          </button>
+        )}
+      </div>
+
+      {/* Tabs & Search Toolbar */}
+      <div className="dashboard-card" style={{ marginBottom: '1.5rem', padding: '1rem 1.25rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <div className="tabs-nav-bar" style={{ margin: 0, border: 'none' }}>
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'upcoming' ? 'active' : ''}`}
+              onClick={() => setActiveTab('upcoming')}
+            >
+              <span>Upcoming</span>
+              <span className="tab-count-pill">{upcomingCount}</span>
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'completed' ? 'active' : ''}`}
+              onClick={() => setActiveTab('completed')}
+            >
+              <span>Completed</span>
+              <span className="tab-count-pill">{completedCount}</span>
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'cancelled' ? 'active' : ''}`}
+              onClick={() => setActiveTab('cancelled')}
+            >
+              <span>Cancelled / No-Show</span>
+              <span className="tab-count-pill">{cancelledCount}</span>
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'all' ? 'active' : ''}`}
+              onClick={() => setActiveTab('all')}
+            >
+              <span>All ({docAppointments.length})</span>
+            </button>
+          </div>
+
+          <div className="input-with-icon" style={{ minWidth: '240px' }}>
+            <SearchIcon size={16} className="input-icon" />
+            <input
+              type="text"
+              className="search-input"
+              placeholder="Search patient, ID, or condition..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              style={{ fontSize: '0.85rem', padding: '8px 10px 8px 36px' }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Appointment Table */}
+      <div className="dashboard-card">
+        {filtered.length > 0 ? (
+          <div className="responsive-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th style={{ width: '40px' }}>
+                    <input
+                      type="checkbox"
+                      onChange={(e) => handleToggleSelectAll(e.target.checked)}
+                      checked={
+                        selectedIds.length > 0 &&
+                        selectedIds.length ===
+                          filtered.filter((a) => a.status === 'UPCOMING' || a.status === 'RESCHEDULED').length
+                      }
+                      title="Select all upcoming for delay push"
+                    />
+                  </th>
+                  <th>ID</th>
+                  <th>Patient Name</th>
+                  <th>Reason / Complaint</th>
+                  <th>Date & Time</th>
+                  <th>Duration</th>
+                  <th>Fee / Share</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((apt) => {
+                  const isSelectable = apt.status === 'UPCOMING' || apt.status === 'RESCHEDULED'
+                  const isChecked = selectedIds.includes(apt.id)
+
+                  return (
+                    <tr key={apt.id} style={{ backgroundColor: isChecked ? 'var(--color-sky-light)' : undefined }}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          disabled={!isSelectable}
+                          checked={isChecked}
+                          onChange={() => handleToggleSelectOne(apt.id)}
+                        />
+                      </td>
+                      <td><strong>{apt.id}</strong></td>
+                      <td>
+                        <div>
+                          <strong>{language === 'bn' ? apt.patientNameBn : apt.patientName}</strong>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                            {apt.patientPhone}
+                          </div>
+                        </div>
+                      </td>
+                      <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {apt.reasonForVisit}
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <ClockIcon size={14} className="text-teal" />
+                          <span>{apt.date} at <strong>{apt.time}</strong></span>
+                        </div>
+                        {apt.isDelayed && (
+                          <span style={{ fontSize: '0.72rem', color: '#c2410c', fontWeight: 600 }}>
+                            ⚠️ Delayed by {apt.delayMinutes}m
+                          </span>
+                        )}
+                      </td>
+                      <td>{apt.durationMinutes} min</td>
+                      <td>
+                        <div>৳{apt.consultationFee}</div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--color-secondary)', fontWeight: 600 }}>
+                          Share: ৳{apt.doctorShare}
+                        </div>
+                      </td>
+                      <td>
+                        <StatusBadge status={apt.status} />
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          {isSelectable && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              onClick={() => {
+                                setSelectedIds([apt.id])
+                                setShowDelayModal(true)
+                              }}
+                              style={{ padding: '4px 8px', fontSize: '0.75rem' }}
+                            >
+                              Push Delay
+                            </button>
+                          )}
+                          <Link
+                            to="/doctor/consultations"
+                            className="btn btn-primary"
+                            style={{ padding: '4px 8px', fontSize: '0.75rem' }}
+                          >
+                            Consult
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="empty-state-box">
+            <p>No appointments match current filters.</p>
+          </div>
+        )}
+      </div>
+
+      {/* SCHEDULE DELAY REVIEW & SIMULATION MODAL */}
+      {showDelayModal && (
+        <div className="modal-overlay" onClick={() => setShowDelayModal(false)}>
+          <div className="modal-dialog modal-dialog-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <ClockIcon size={20} style={{ color: '#c2410c' }} />
+                <h3 className="modal-title">
+                  {language === 'bn' ? 'শিডিউল বিলম্ব পর্যালোচনা ও পুশ' : 'Doctor Schedule Push & Shift Simulation'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowDelayModal(false)}
+              >
+                <CloseIcon size={20} />
+              </button>
+            </div>
+
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+              {/* Configuration Row */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 2fr',
+                  gap: '1rem',
+                  backgroundColor: 'var(--color-bg-card-alt)',
+                  padding: '12px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--color-border)',
+                }}
+              >
+                <div>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Delay Duration:</label>
+                  <select
+                    className="form-input"
+                    value={delayMinutes}
+                    onChange={(e) => setDelayMinutes(parseInt(e.target.value, 10))}
+                  >
+                    <option value={15}>+15 Minutes</option>
+                    <option value={30}>+30 Minutes (1 Slot)</option>
+                    <option value={45}>+45 Minutes</option>
+                    <option value={60}>+60 Minutes (2 Slots)</option>
+                    <option value={90}>+90 Minutes</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="form-label" style={{ fontWeight: 600 }}>Clinical Delay Reason (Sent to Patients):</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={delayReason}
+                    onChange={(e) => setDelayReason(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Buffer & Policy Notice */}
+              <div
+                style={{
+                  padding: '10px 14px',
+                  backgroundColor: '#fff7ed',
+                  border: '1px solid #fed7aa',
+                  borderRadius: '8px',
+                  fontSize: '0.82rem',
+                  color: '#9a3412',
+                }}
+              >
+                <strong>Buffer Architecture:</strong> Shift operates into subsequent open slots. The <strong>10:00 PM – 11:00 PM</strong> window is the designated emergency safety buffer. Any slot pushed beyond 11:00 PM is automatically flagged as a conflict awaiting patient acceptance or full refund.
+              </div>
+
+              {/* Before / After Proposed Schedule Table */}
+              <div>
+                <strong style={{ fontSize: '0.9rem', color: 'var(--color-text-title)', display: 'block', marginBottom: '8px' }}>
+                  Proposed Before / After Schedule Breakdown ({delayPreviewList.length} Affected Appointments):
+                </strong>
+
+                <div className="responsive-table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Appointment ID</th>
+                        <th>Patient Name</th>
+                        <th>Current Scheduled Time</th>
+                        <th>Proposed New Time</th>
+                        <th>Buffer / Conflict Status</th>
+                        <th>Patient Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {delayPreviewList.map((item) => (
+                        <tr key={item.apt.id}>
+                          <td><strong>{item.apt.id}</strong></td>
+                          <td>{item.apt.patientName}</td>
+                          <td><span style={{ textDecoration: 'line-through', color: 'var(--color-text-muted)' }}>{item.originalTime}</span></td>
+                          <td><strong style={{ color: item.pastBufferConflict ? '#ef4444' : 'var(--color-primary)' }}>{item.proposedTime}</strong></td>
+                          <td>
+                            {item.pastBufferConflict ? (
+                              <span style={{ color: '#b91c1c', fontWeight: 700, fontSize: '0.78rem' }}>
+                                ❌ Exceeds 11:00 PM Buffer (Conflict)
+                              </span>
+                            ) : item.inSafetyBuffer ? (
+                              <span style={{ color: '#c2410c', fontWeight: 600, fontSize: '0.78rem' }}>
+                                ⚠️ Within 10-11 PM Safety Buffer
+                              </span>
+                            ) : (
+                              <span style={{ color: '#15803d', fontWeight: 600, fontSize: '0.78rem' }}>
+                                ✓ Safe Open Slot
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>
+                              {item.pastBufferConflict
+                                ? 'Patient option: Accept next-day morning or 100% refund'
+                                : 'Auto-notified with updated join link'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {delayResultMsg && (
+                <div style={{ padding: '12px', backgroundColor: '#dcfce7', borderRadius: '8px', color: '#166534', fontSize: '0.85rem' }}>
+                  ✓ {delayResultMsg}
+                </div>
+              )}
+            </div>
+
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowDelayModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleApplySchedulePush}
+                style={{ backgroundColor: '#c2410c', borderColor: '#c2410c' }}
+              >
+                Apply Schedule Shift & Notify Patients
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

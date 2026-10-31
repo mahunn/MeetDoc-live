@@ -1,0 +1,137 @@
+import 'package:flutter/material.dart';
+import '../../../state/app_state.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/status_badge.dart';
+
+class AdminAppointmentsTab extends StatefulWidget {
+  final AppState state;
+
+  const AdminAppointmentsTab({super.key, required this.state});
+
+  @override
+  State<AdminAppointmentsTab> createState() => _AdminAppointmentsTabState();
+}
+
+class _AdminAppointmentsTabState extends State<AdminAppointmentsTab> {
+  String _selectedStatus = 'ALL';
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = widget.state.language;
+
+    final apts = widget.state.appointments.where((a) {
+      if (_selectedStatus != 'ALL' && a.status != _selectedStatus) return false;
+      if (_query.isEmpty) return true;
+      return a.id.toLowerCase().contains(_query.toLowerCase()) ||
+          a.patientName.toLowerCase().contains(_query.toLowerCase()) ||
+          a.doctorName.toLowerCase().contains(_query.toLowerCase());
+    }).toList();
+
+    return Column(
+      children: [
+        // Filter Header
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          color: Theme.of(context).cardTheme.color,
+          child: Column(
+            children: [
+              TextField(
+                controller: _searchController,
+                onChanged: (val) => setState(() => _query = val),
+                decoration: const InputDecoration(
+                  hintText: 'Search by Apt ID, patient, or doctor...',
+                  prefixIcon: Icon(Icons.search, size: 20),
+                  contentPadding: EdgeInsets.symmetric(vertical: 8),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Showing ${apts.length} records', style: const TextStyle(fontSize: 12, color: AppColors.lightTextMuted)),
+                  DropdownButton<String>(
+                    value: _selectedStatus,
+                    underline: const SizedBox(),
+                    items: const [
+                      DropdownMenuItem(value: 'ALL', child: Text('All Statuses')),
+                      DropdownMenuItem(value: 'UPCOMING', child: Text('Upcoming')),
+                      DropdownMenuItem(value: 'COMPLETED', child: Text('Completed')),
+                      DropdownMenuItem(value: 'CANCELLED', child: Text('Cancelled')),
+                      DropdownMenuItem(value: 'NO_SHOW', child: Text('No-Show')),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) setState(() => _selectedStatus = val);
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        // List
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: apts.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (context, idx) {
+              final apt = apts[idx];
+
+              return Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardTheme.color,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.lightBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(apt.id, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primary)),
+                        StatusBadge(status: apt.status, language: lang),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Patient: ${apt.patientName}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                              Text('Doctor: ${apt.doctorName}', style: const TextStyle(fontSize: 12, color: AppColors.lightTextBody)),
+                              Text('${apt.date} • ${apt.time}', style: const TextStyle(fontSize: 11, color: AppColors.lightTextMuted)),
+                            ],
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text('৳${apt.consultationFee}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.primary)),
+                            Text('Platform: ৳${apt.platformFee}', style: const TextStyle(fontSize: 10, color: AppColors.lightTextMuted)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}

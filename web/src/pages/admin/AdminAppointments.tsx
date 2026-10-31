@@ -1,0 +1,226 @@
+import { useState, useMemo } from 'react'
+import {
+  SearchIcon,
+  CloseIcon,
+} from '../../components/Icons'
+import { StatusBadge } from '../../components/common/StatusBadge'
+import { useApp } from '../../context/AppContext'
+import type { Appointment } from '../../types/models'
+
+export const AdminAppointments = () => {
+  const { appointments, doctors } = useApp()
+
+  const [searchTerm, setSearchTerm] = useState('')
+  const [selectedStatus, setSelectedStatus] = useState<string>('all')
+  const [selectedDoctorId, setSelectedDoctorId] = useState<string>('all')
+  const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null)
+
+  const filtered = useMemo(() => {
+    return appointments.filter((apt) => {
+      if (selectedStatus !== 'all' && apt.status !== selectedStatus) return false
+      if (selectedDoctorId !== 'all' && apt.doctorId !== selectedDoctorId) return false
+
+      if (searchTerm.trim()) {
+        const q = searchTerm.toLowerCase()
+        const matchesPat = apt.patientName.toLowerCase().includes(q)
+        const matchesDoc = apt.doctorName.toLowerCase().includes(q)
+        const matchesId = apt.id.toLowerCase().includes(q)
+        if (!matchesPat && !matchesDoc && !matchesId) return false
+      }
+      return true
+    })
+  }, [appointments, selectedStatus, selectedDoctorId, searchTerm])
+
+  return (
+    <div>
+      {/* Header */}
+      <div style={{ marginBottom: '1.5rem' }}>
+        <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: 0, color: 'var(--color-text-title)' }}>
+          Master Appointment Ledger
+        </h2>
+        <span style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+          Comprehensive oversight of all platform consultations, operational statuses, and financial splits.
+        </span>
+      </div>
+
+      {/* Filters Toolbar */}
+      <div className="dashboard-card" style={{ marginBottom: '1.5rem', padding: '1rem' }}>
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="input-with-icon" style={{ flex: 1, minWidth: '240px' }}>
+            <SearchIcon size={18} className="input-icon" />
+            <input
+              type="text"
+              className="search-input"
+              placeholder="Search by ID, patient name, or doctor..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+
+          {/* Status Filter */}
+          <select
+            className="form-input"
+            value={selectedStatus}
+            onChange={(e) => setSelectedStatus(e.target.value)}
+            style={{ width: '180px' }}
+          >
+            <option value="all">All Statuses</option>
+            <option value="UPCOMING">Upcoming</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+            <option value="RESCHEDULED">Rescheduled</option>
+            <option value="NO_SHOW">No-Show</option>
+          </select>
+
+          {/* Doctor Filter */}
+          <select
+            className="form-input"
+            value={selectedDoctorId}
+            onChange={(e) => setSelectedDoctorId(e.target.value)}
+            style={{ width: '220px' }}
+          >
+            <option value="all">All Doctors</option>
+            {doctors.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Master Table */}
+      <div className="dashboard-card">
+        <div className="responsive-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Appointment ID</th>
+                <th>Patient</th>
+                <th>Attending Doctor</th>
+                <th>Scheduled Date & Time</th>
+                <th>Total Fee</th>
+                <th>Platform Split</th>
+                <th>Payment</th>
+                <th>Status</th>
+                <th style={{ textAlign: 'right' }}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((apt) => (
+                <tr key={apt.id}>
+                  <td><strong>{apt.id}</strong></td>
+                  <td>
+                    <div>
+                      <strong>{apt.patientName}</strong>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                        {apt.patientPhone}
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <div>
+                      <strong>{apt.doctorName}</strong>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                        {apt.doctorSpecialty}
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    {apt.date} at <strong>{apt.time}</strong>
+                    {apt.isDelayed && (
+                      <div style={{ fontSize: '0.7rem', color: '#c2410c' }}>Delayed by {apt.delayMinutes}m</div>
+                    )}
+                  </td>
+                  <td><strong>৳{apt.consultationFee}</strong></td>
+                  <td>
+                    <span style={{ fontSize: '0.78rem' }}>
+                      Doc: <strong>৳{apt.doctorShare}</strong> • Platform: <strong>৳{apt.platformFee}</strong>
+                    </span>
+                  </td>
+                  <td><StatusBadge status={apt.paymentStatus} /></td>
+                  <td><StatusBadge status={apt.status} /></td>
+                  <td style={{ textAlign: 'right' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setSelectedAppointment(apt)}
+                      style={{ padding: '4px 8px', fontSize: '0.75rem' }}
+                    >
+                      Audit View
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Appointment Detail Modal */}
+      {selectedAppointment && (
+        <div className="modal-overlay" onClick={() => setSelectedAppointment(null)}>
+          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">Admin Audit — {selectedAppointment.id}</h3>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setSelectedAppointment(null)}
+              >
+                <CloseIcon size={20} />
+              </button>
+            </div>
+
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <h4 style={{ margin: 0 }}>{selectedAppointment.patientName} ↔ {selectedAppointment.doctorName}</h4>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                    Session ID: {selectedAppointment.meetingRoomId}
+                  </span>
+                </div>
+                <StatusBadge status={selectedAppointment.status} />
+              </div>
+
+              <div
+                style={{
+                  backgroundColor: 'var(--color-bg-card-alt)',
+                  padding: '12px',
+                  borderRadius: '8px',
+                  fontSize: '0.85rem',
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: '8px',
+                }}
+              >
+                <div>Date & Time: <strong>{selectedAppointment.date} {selectedAppointment.time}</strong></div>
+                <div>Created At: <strong>{selectedAppointment.createdAt}</strong></div>
+                <div>Consultation Fee: <strong>৳{selectedAppointment.consultationFee}</strong></div>
+                <div>Doctor Share (75%): <strong>৳{selectedAppointment.doctorShare}</strong></div>
+                <div>Platform Cut (25%): <strong>৳{selectedAppointment.platformFee}</strong></div>
+                <div>Payment Status: <strong>{selectedAppointment.paymentStatus}</strong></div>
+              </div>
+
+              {selectedAppointment.cancellationReason && (
+                <div style={{ padding: '10px', backgroundColor: '#fee2e2', borderRadius: '8px', color: '#991b1b', fontSize: '0.82rem' }}>
+                  <strong>Cancellation Context:</strong> {selectedAppointment.cancellationReason}
+                </div>
+              )}
+            </div>
+
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setSelectedAppointment(null)}
+              >
+                Close Audit View
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

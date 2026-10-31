@@ -16,7 +16,7 @@ interface NavbarProps {
   onOpenAuthNotice?: (type: 'login' | 'register') => void
 }
 
-export const Navbar = ({ onOpenAuthNotice }: NavbarProps) => {
+export const Navbar = (_props: NavbarProps) => {
   const [isScrolled, setIsScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const { t, language, toggleLanguage } = useLanguage()
@@ -105,14 +105,12 @@ export const Navbar = ({ onOpenAuthNotice }: NavbarProps) => {
           <Link
             to="/login"
             className="btn btn-ghost"
-            onClick={() => onOpenAuthNotice?.('login')}
           >
             {t.nav.login}
           </Link>
           <Link
-            to="/register"
+            to="/login"
             className="btn btn-primary"
-            onClick={() => onOpenAuthNotice?.('register')}
           >
             <span>{t.nav.register}</span>
             <ArrowRightIcon size={16} />

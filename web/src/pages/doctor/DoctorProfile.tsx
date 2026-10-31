@@ -1,0 +1,197 @@
+import { useState } from 'react'
+import {
+  CheckCircleIcon,
+  LockIcon,
+  ShieldCheckIcon,
+} from '../../components/Icons'
+import { useLanguage } from '../../context/useLanguage'
+import { useApp } from '../../context/AppContext'
+
+export const DoctorProfile = () => {
+  const { language } = useLanguage()
+  const { currentDoctor, updateDoctorProfile } = useApp()
+
+  const [about, setAbout] = useState(currentDoctor.about)
+  const [aboutBn, setAboutBn] = useState(currentDoctor.aboutBn)
+  const [phone, setPhone] = useState(currentDoctor.phone || '+880 1711-234567')
+  const [email, setEmail] = useState(currentDoctor.email || 'dr.rafiqul@meetdoc.com.bd')
+  const [languages, setLanguages] = useState(currentDoctor.languages.join(', '))
+  const [savedSuccess, setSavedSuccess] = useState(false)
+
+  const handleSavePreferences = (e: React.FormEvent) => {
+    e.preventDefault()
+    updateDoctorProfile(currentDoctor.id, {
+      about,
+      aboutBn,
+      phone,
+      email,
+      languages: languages.split(',').map((l) => l.trim()).filter(Boolean),
+    })
+    setSavedSuccess(true)
+    setTimeout(() => setSavedSuccess(false), 2500)
+  }
+
+  const doctorName = language === 'bn' ? currentDoctor.nameBn : currentDoctor.name
+  const doctorSpecialty = language === 'bn' ? currentDoctor.specialtyBn : currentDoctor.specialty
+
+  return (
+    <div style={{ maxWidth: '880px' }}>
+      <div style={{ marginBottom: '1.5rem' }}>
+        <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: 0, color: 'var(--color-text-title)' }}>
+          {language === 'bn' ? 'চিকিৎসক প্রোফাইল ও সেটিংস' : 'Doctor Profile & Practice Settings'}
+        </h2>
+        <span style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+          {language === 'bn'
+            ? 'পেশাগত তথ্য এবং টেলিমেডিসিন ডিসপ্লে অগ্রাধিকার পরিচালনা করুন।'
+            : 'Preview public credentials and edit personal practice bio and language preferences.'}
+        </span>
+      </div>
+
+      {savedSuccess && (
+        <div
+          style={{
+            padding: '12px 16px',
+            backgroundColor: '#dcfce7',
+            border: '1px solid #86efac',
+            borderRadius: '10px',
+            marginBottom: '1.5rem',
+            color: '#166534',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <CheckCircleIcon size={20} />
+          <strong>Doctor display preferences updated successfully!</strong>
+        </div>
+      )}
+
+      {/* Admin Managed Verified Credentials (Read-only / Locked) */}
+      <div className="dashboard-card" style={{ borderLeft: '4px solid var(--color-primary)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <ShieldCheckIcon size={20} className="text-teal" />
+            <h3 className="dashboard-card-title" style={{ fontSize: '1.05rem', margin: 0 }}>
+              Official BMDC Verified Credentials (Admin-Managed)
+            </h3>
+          </div>
+          <span className="role-badge-pill role-badge-doctor">
+            <LockIcon size={12} />
+            <span>Locked Field</span>
+          </span>
+        </div>
+
+        <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', margin: '0 0 1rem' }}>
+          Core professional license numbers, degrees, and certified clinical specialties are managed strictly by MeetDoc Medical Board Administrators for patient safety compliance.
+        </p>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: '12px',
+            backgroundColor: 'var(--color-bg-card-alt)',
+            padding: '14px',
+            borderRadius: '8px',
+            fontSize: '0.85rem',
+          }}
+        >
+          <div>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>Doctor Name:</span>
+            <div><strong>{doctorName}</strong></div>
+          </div>
+          <div>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>BMDC Registration ID:</span>
+            <div><strong style={{ fontFamily: 'monospace' }}>{currentDoctor.bmdcRegNumber || 'A-45892'}</strong> (Active)</div>
+          </div>
+          <div>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>Certified Specialty:</span>
+            <div><strong>{doctorSpecialty}</strong></div>
+          </div>
+          <div>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>Medical Degrees:</span>
+            <div>{currentDoctor.degrees}</div>
+          </div>
+          <div>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>Hospital Affiliation:</span>
+            <div>{currentDoctor.affiliation}</div>
+          </div>
+          <div>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>Consultation Fee:</span>
+            <div><strong>{currentDoctor.currency}{currentDoctor.consultationFee}</strong> (Standard Session)</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Editable Practice Display Preferences Form */}
+      <form onSubmit={handleSavePreferences}>
+        <div className="dashboard-card">
+          <h3 className="dashboard-card-title" style={{ fontSize: '1.05rem', marginBottom: '1rem' }}>
+            Practitioner Bio & Language Settings
+          </h3>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+              <div>
+                <label className="form-label" style={{ fontWeight: 600 }}>Phone (Telehealth Clinic Contact):</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="form-label" style={{ fontWeight: 600 }}>Professional Email:</label>
+                <input
+                  type="email"
+                  className="form-input"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="form-label" style={{ fontWeight: 600 }}>Spoken Languages (Comma separated):</label>
+              <input
+                type="text"
+                className="form-input"
+                value={languages}
+                onChange={(e) => setLanguages(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label className="form-label" style={{ fontWeight: 600 }}>Doctor Biography (English):</label>
+              <textarea
+                className="form-input"
+                rows={4}
+                value={about}
+                onChange={(e) => setAbout(e.target.value)}
+                style={{ fontSize: '0.88rem', lineHeight: 1.5 }}
+              />
+            </div>
+
+            <div>
+              <label className="form-label" style={{ fontWeight: 600 }}>চিকিৎসক পরিচিতি (বাংলা):</label>
+              <textarea
+                className="form-input"
+                rows={4}
+                value={aboutBn}
+                onChange={(e) => setAboutBn(e.target.value)}
+                style={{ fontSize: '0.88rem', lineHeight: 1.5 }}
+              />
+            </div>
+          </div>
+
+          <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="submit" className="btn btn-primary btn-lg">
+              Save Practice Preferences
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  )
+}

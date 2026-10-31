@@ -274,4 +274,47 @@ export interface TranslationSchema {
     supabaseNoticeDesc: string
     mockSubmitNotice: string
   }
+  dashboard: {
+    overview: string
+    appointments: string
+    findDoctors: string
+    aiAssistant: string
+    medicalRecords: string
+    notifications: string
+    profile: string
+    schedule: string
+    patients: string
+    consultations: string
+    doctorManagement: string
+    patientManagement: string
+    financialLedger: string
+    reviewsDisputes: string
+    auditSessions: string
+    analyticsReports: string
+    rolePatient: string
+    roleDoctor: string
+    roleAdmin: string
+    switchRole: string
+    signOut: string
+    backToHome: string
+    welcomeBack: string
+    search: string
+    filter: string
+    all: string
+    upcoming: string
+    completed: string
+    cancelled: string
+    rescheduled: string
+    noShow: string
+    paid: string
+    refunded: string
+    joinCall: string
+    rescheduleBtn: string
+    cancelBtn: string
+    viewDetails: string
+    exportCsv: string
+    saveChanges: string
+    fee: string
+    bdtSymbol: string
+  }
 }

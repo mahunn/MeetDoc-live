@@ -1,0 +1,352 @@
+import { Link } from 'react-router-dom'
+import {
+  CalendarIcon,
+  ClockIcon,
+  VideoIcon,
+  DollarSignIcon,
+  CheckCircleIcon,
+  AlertCircleIcon,
+} from '../../components/Icons'
+import { StatusBadge } from '../../components/common/StatusBadge'
+import { useLanguage } from '../../context/useLanguage'
+import { useApp } from '../../context/AppContext'
+
+export const DoctorDashboard = () => {
+  const { language } = useLanguage()
+  const { currentDoctor, appointments, transactions } = useApp()
+
+  // Doctor's appointments
+  const docApts = appointments.filter((a) => a.doctorId === currentDoctor.id)
+  const upcomingApts = docApts.filter(
+    (a) => a.status === 'UPCOMING' || a.status === 'RESCHEDULED'
+  )
+  const nextApt = upcomingApts[0]
+  const completedApts = docApts.filter((a) => a.status === 'COMPLETED')
+  const cancelledApts = docApts.filter((a) => a.status === 'CANCELLED')
+  const noShowApts = docApts.filter((a) => a.status === 'NO_SHOW')
+
+  // Mock Earnings calculation: sum of doctorShare in transactions for this doctor
+  const docEarnings = transactions
+    .filter((t) => t.doctorId === currentDoctor.id && t.status === 'PAID')
+    .reduce((sum, t) => sum + t.doctorShare, 0)
+
+  const doctorName = language === 'bn' ? currentDoctor.nameBn : currentDoctor.name
+  const doctorSpecialty = language === 'bn' ? currentDoctor.specialtyBn : currentDoctor.specialty
+
+  return (
+    <div>
+      {/* Welcome Banner */}
+      <div
+        className="dashboard-card"
+        style={{
+          background: 'var(--gradient-card)',
+          borderColor: 'var(--color-teal)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '1.25rem',
+        }}
+      >
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+            <span className="role-badge-pill role-badge-doctor">
+              {language === 'bn' ? 'চিকিৎসক পোর্টাল' : 'Physician Clinical Portal'}
+            </span>
+            <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+              BMDC Reg: {currentDoctor.bmdcRegNumber || 'A-45892'}
+            </span>
+          </div>
+          <h2 style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--color-text-title)', margin: '4px 0' }}>
+            {language === 'bn' ? `স্বাগতম, ${doctorName}` : `Welcome back, ${doctorName}`}
+          </h2>
+          <p style={{ color: 'var(--color-text-body)', margin: '4px 0 0', fontSize: '0.92rem' }}>
+            {doctorSpecialty} • {currentDoctor.affiliation}
+          </p>
+        </div>
+
+        {/* Quick Schedule Status */}
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <Link to="/doctor/schedule" className="btn btn-secondary" style={{ gap: '6px' }}>
+            <CalendarIcon size={16} />
+            <span>{language === 'bn' ? 'শিডিউল নিয়ন্ত্রণ' : 'Manage Availability'}</span>
+          </Link>
+          <Link to="/doctor/consultations" className="btn btn-primary" style={{ gap: '6px' }}>
+            <VideoIcon size={16} />
+            <span>{language === 'bn' ? 'কনসালটেশন রুম' : 'Enter Consultation Room'}</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Metric Cards Grid */}
+      <div className="stat-cards-grid">
+        <div className="stat-card">
+          <div>
+            <div className="stat-card-label">{language === 'bn' ? 'আসন্ন সাক্ষাতকার' : 'Upcoming Visits'}</div>
+            <div className="stat-card-value">{upcomingApts.length}</div>
+            <div className="stat-card-sub">{language === 'bn' ? 'পরবর্তী ৭ দিনে নির্ধারিত' : 'Scheduled this week'}</div>
+          </div>
+          <div className="stat-card-icon-wrap icon-blue">
+            <CalendarIcon size={22} />
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div>
+            <div className="stat-card-label">{language === 'bn' ? 'সম্পন্ন কনসালটেশন' : 'Completed'}</div>
+            <div className="stat-card-value">{completedApts.length}</div>
+            <div className="stat-card-sub">{language === 'bn' ? 'ডিজিটাল প্রেসক্রিপশন সহ' : 'With clinical notes'}</div>
+          </div>
+          <div className="stat-card-icon-wrap icon-teal">
+            <CheckCircleIcon size={22} />
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div>
+            <div className="stat-card-label">{language === 'bn' ? 'মোট উপার্জন (অংশ)' : 'Gross Earnings'}</div>
+            <div className="stat-card-value" style={{ color: 'var(--color-secondary)' }}>
+              ৳{docEarnings.toLocaleString()}
+            </div>
+            <div className="stat-card-sub">{language === 'bn' ? '৭৫% চিকিৎসকের অংশ' : '75% provider share'}</div>
+          </div>
+          <div className="stat-card-icon-wrap icon-green">
+            <DollarSignIcon size={22} />
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div>
+            <div className="stat-card-label">{language === 'bn' ? 'বাতিল ও নো-শো' : 'Cancellations'}</div>
+            <div className="stat-card-value">{cancelledApts.length + noShowApts.length}</div>
+            <div className="stat-card-sub">
+              {cancelledApts.length} cancelled • {noShowApts.length} no-show
+            </div>
+          </div>
+          <div className="stat-card-icon-wrap icon-rose">
+            <AlertCircleIcon size={22} />
+          </div>
+        </div>
+      </div>
+
+      {/* Two Column Layout: Next Appointment Card & Today's Schedule Overview */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1.5rem', marginBottom: '1.75rem' }}>
+        {/* Next Patient Card */}
+        <div className="dashboard-card">
+          <div className="dashboard-card-header">
+            <h3 className="dashboard-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <ClockIcon size={20} className="text-teal" />
+              <span>{language === 'bn' ? 'পরবর্তী রোগী' : 'Next Scheduled Patient'}</span>
+            </h3>
+            {nextApt && <StatusBadge status={nextApt.status} />}
+          </div>
+
+          {nextApt ? (
+            <div
+              style={{
+                backgroundColor: 'var(--color-bg-card-alt)',
+                borderRadius: '12px',
+                padding: '1.25rem',
+                border: '1px solid var(--color-border)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
+                <div>
+                  <h4 style={{ fontSize: '1.15rem', fontWeight: 700, margin: 0, color: 'var(--color-text-title)' }}>
+                    {language === 'bn' ? nextApt.patientNameBn : nextApt.patientName}
+                  </h4>
+                  <span style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
+                    Patient Phone: {nextApt.patientPhone}
+                  </span>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <strong style={{ fontSize: '1.15rem', color: 'var(--color-primary)' }}>
+                    ৳{nextApt.doctorShare}
+                  </strong>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
+                    Net Provider Share
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  padding: '8px 12px',
+                  backgroundColor: 'var(--color-bg-card)',
+                  borderRadius: '8px',
+                  border: '1px solid var(--color-border)',
+                  margin: '12px 0',
+                  fontSize: '0.88rem',
+                }}
+              >
+                <CalendarIcon size={18} className="text-teal" />
+                <span>
+                  <strong>{nextApt.date}</strong> at <strong>{nextApt.time}</strong> (30 min HD Video)
+                </span>
+              </div>
+
+              <p style={{ fontSize: '0.85rem', color: 'var(--color-text-body)', margin: '6px 0 14px' }}>
+                <strong>Chief Complaint:</strong> {nextApt.reasonForVisit}
+              </p>
+
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <Link
+                  to="/doctor/consultations"
+                  className="btn btn-primary"
+                  style={{ flex: 1, justifyContent: 'center', gap: '6px' }}
+                >
+                  <VideoIcon size={16} />
+                  <span>{language === 'bn' ? 'সরাসরি কলে প্রবেশ করুন' : 'Enter Consultation'}</span>
+                </Link>
+                <Link
+                  to="/doctor/appointments"
+                  className="btn btn-secondary"
+                >
+                  {language === 'bn' ? 'বিলম্ব করুন' : 'Push Schedule'}
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="empty-state-box" style={{ padding: '2rem' }}>
+              <p>{language === 'bn' ? 'কোনো আসন্ন রোগী শিডিউল করা নেই।' : 'No pending consultations for today.'}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Schedule & Availability Summary */}
+        <div className="dashboard-card">
+          <div className="dashboard-card-header">
+            <h3 className="dashboard-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <CalendarIcon size={20} className="text-teal" />
+              <span>{language === 'bn' ? 'সাপ্তাহিক রুটিন প্রাপ্যতা' : 'Weekly Availability Overview'}</span>
+            </h3>
+            <Link
+              to="/doctor/schedule"
+              style={{ fontSize: '0.82rem', color: 'var(--color-primary)', textDecoration: 'none', fontWeight: 600 }}
+            >
+              {language === 'bn' ? 'সম্পূর্ণ শিডিউল এডিটর →' : 'Edit Schedule →'}
+            </Link>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                padding: '8px 12px',
+                backgroundColor: 'var(--color-bg-card-alt)',
+                borderRadius: '8px',
+                fontSize: '0.85rem',
+              }}
+            >
+              <span>Configured Working Hours</span>
+              <strong>07:00 AM – 10:00 PM (30m slots)</strong>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                padding: '8px 12px',
+                backgroundColor: '#fff7ed',
+                borderRadius: '8px',
+                fontSize: '0.85rem',
+                color: '#c2410c',
+                border: '1px solid #ffedd5',
+              }}
+            >
+              <span>Emergency Safety Buffer</span>
+              <strong>10:00 PM – 11:00 PM</strong>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                padding: '8px 12px',
+                backgroundColor: 'var(--color-bg-card-alt)',
+                borderRadius: '8px',
+                fontSize: '0.85rem',
+              }}
+            >
+              <span>Weekly Day Off</span>
+              <strong>Friday (Scheduled Break)</strong>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                padding: '8px 12px',
+                backgroundColor: 'var(--color-bg-card-alt)',
+                borderRadius: '8px',
+                fontSize: '0.85rem',
+              }}
+            >
+              <span>Scheduled Blackout Leave</span>
+              <strong>2 Approved Dates</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Upcoming Consultations Table */}
+      <div className="dashboard-card">
+        <div className="dashboard-card-header">
+          <h3 className="dashboard-card-title">
+            {language === 'bn' ? 'আসন্ন অ্যাপয়েন্টমেন্ট তালিকা' : 'Upcoming Consultations'}
+          </h3>
+          <Link
+            to="/doctor/appointments"
+            style={{ fontSize: '0.82rem', color: 'var(--color-primary)', textDecoration: 'none', fontWeight: 600 }}
+          >
+            {language === 'bn' ? 'সকল অ্যাপয়েন্টমেন্ট দেখুন →' : 'View all appointments →'}
+          </Link>
+        </div>
+
+        {upcomingApts.length > 0 ? (
+          <div className="responsive-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Patient Name</th>
+                  <th>Date & Time</th>
+                  <th>Fee</th>
+                  <th>Doctor Share</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {upcomingApts.map((apt) => (
+                  <tr key={apt.id}>
+                    <td><strong>{apt.id}</strong></td>
+                    <td>{language === 'bn' ? apt.patientNameBn : apt.patientName}</td>
+                    <td>{apt.date} at {apt.time}</td>
+                    <td>৳{apt.consultationFee}</td>
+                    <td><strong style={{ color: 'var(--color-secondary)' }}>৳{apt.doctorShare}</strong></td>
+                    <td><StatusBadge status={apt.status} /></td>
+                    <td>
+                      <Link
+                        to="/doctor/consultations"
+                        className="btn btn-secondary"
+                        style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                      >
+                        Start Visit
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="empty-state-box" style={{ padding: '2rem' }}>
+            <p>No upcoming consultations scheduled.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

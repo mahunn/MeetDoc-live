@@ -1,0 +1,368 @@
+import 'package:flutter/material.dart';
+import '../../../state/app_state.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/localization/app_translations.dart';
+import '../../../shared/widgets/status_badge.dart';
+import 'doctor_consultation_screen.dart';
+
+class DoctorAppointmentsTab extends StatefulWidget {
+  final AppState state;
+
+  const DoctorAppointmentsTab({super.key, required this.state});
+
+  @override
+  State<DoctorAppointmentsTab> createState() => _DoctorAppointmentsTabState();
+}
+
+class _DoctorAppointmentsTabState extends State<DoctorAppointmentsTab> {
+  final Set<String> _selectedAppointmentIds = {};
+  String _selectedStatusFilter = 'ALL';
+
+  void _showDelayPushModal() {
+    if (_selectedAppointmentIds.isEmpty) return;
+
+    final lang = widget.state.language;
+    int delayMins = 30;
+    final reasonController = TextEditingController(text: 'Clinical emergency at hospital');
+
+    final selectedApts = widget.state.appointments
+        .where((a) => _selectedAppointmentIds.contains(a.id))
+        .toList();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          // Check safety buffer for each affected appointment
+          bool hasBufferNotice = false;
+          bool hasCriticalConflict = false;
+
+          for (final a in selectedApts) {
+            final parts = a.time.split(':');
+            int h = int.parse(parts[0]);
+            int m = int.parse(parts[1]) + delayMins;
+            while (m >= 60) {
+              h += 1;
+              m -= 60;
+            }
+            if (h >= 22 && h < 23) hasBufferNotice = true;
+            if (h >= 23) hasCriticalConflict = true;
+          }
+
+          return Container(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 20,
+              bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+            ),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardTheme.color,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        AppTranslations.get('schedulePush', lang),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '${selectedApts.length} selected',
+                          style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    AppTranslations.get('pushNotice', lang),
+                    style: const TextStyle(fontSize: 12, color: AppColors.lightTextMuted),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Delay duration selector
+                  const Text('Select Delay Increment:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [15, 30, 60].map((mins) {
+                      final isSelected = delayMins == mins;
+                      return Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: ChoiceChip(
+                            label: Text('+$mins min'),
+                            selected: isSelected,
+                            onSelected: (_) => setModalState(() => delayMins = mins),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Safety Buffer Notice (10:00 PM – 11:00 PM)
+                  if (hasCriticalConflict)
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.red.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.dangerous, color: Colors.red, size: 20),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Warning: Shifted slot exceeds 11:00 PM cutoff! Patient will be offered next-day fallback or refund.',
+                              style: TextStyle(color: Colors.red, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (hasBufferNotice)
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.shield_outlined, color: Colors.amber, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              AppTranslations.get('safetyBufferNote', lang),
+                              style: const TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  // Before / After Preview List
+                  const Text('Proposed Shift Preview:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(height: 8),
+                  ...selectedApts.map((a) {
+                    final parts = a.time.split(':');
+                    int h = int.parse(parts[0]);
+                    int m = int.parse(parts[1]) + delayMins;
+                    while (m >= 60) {
+                      h += 1;
+                      m -= 60;
+                    }
+                    final proposed = '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.lightCardAlt,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(a.patientName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          Text(
+                            '${a.time} ➔ $proposed',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 12),
+
+                  TextField(
+                    controller: reasonController,
+                    decoration: const InputDecoration(labelText: 'Clinical Delay Reason'),
+                  ),
+                  const SizedBox(height: 18),
+
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton(
+                      onPressed: () {
+                        widget.state.doctorDelayAppointments(
+                          appointmentIds: _selectedAppointmentIds.toList(),
+                          delayMinutes: delayMins,
+                          reason: reasonController.text.trim(),
+                        );
+                        Navigator.pop(ctx);
+                        setState(() => _selectedAppointmentIds.clear());
+
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Delayed ${selectedApts.length} appointment(s) by +$delayMins mins. Patients notified.'),
+                            backgroundColor: AppColors.success,
+                          ),
+                        );
+                      },
+                      child: const Text('Confirm Schedule Push & Notify Patients'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = widget.state.language;
+    final doctorId = widget.state.currentDoctor.id;
+
+    final docAppointments = widget.state.appointments.where((a) {
+      if (a.doctorId != doctorId) return false;
+      if (_selectedStatusFilter == 'ALL') return true;
+      return a.status == _selectedStatusFilter;
+    }).toList();
+
+    return Column(
+      children: [
+        // Top Filter Bar & Bulk Actions Bar
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          color: Theme.of(context).cardTheme.color,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              DropdownButton<String>(
+                value: _selectedStatusFilter,
+                underline: const SizedBox(),
+                items: const [
+                  DropdownMenuItem(value: 'ALL', child: Text('All Statuses')),
+                  DropdownMenuItem(value: 'UPCOMING', child: Text('Upcoming')),
+                  DropdownMenuItem(value: 'COMPLETED', child: Text('Completed')),
+                  DropdownMenuItem(value: 'CANCELLED', child: Text('Cancelled')),
+                ],
+                onChanged: (val) {
+                  if (val != null) setState(() => _selectedStatusFilter = val);
+                },
+              ),
+              if (_selectedAppointmentIds.isNotEmpty)
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.schedule_send, size: 16),
+                  label: Text('Delay Push (${_selectedAppointmentIds.length})'),
+                  onPressed: _showDelayPushModal,
+                ),
+            ],
+          ),
+        ),
+
+        // List of Appointments
+        Expanded(
+          child: docAppointments.isEmpty
+              ? const Center(child: Text('No appointments match filter.'))
+              : ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: docAppointments.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, idx) {
+                    final apt = docAppointments[idx];
+                    final isSelected = _selectedAppointmentIds.contains(apt.id);
+                    final isUpcoming = apt.status == 'UPCOMING';
+
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardTheme.color,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isSelected ? AppColors.primary : AppColors.lightBorder,
+                          width: isSelected ? 2 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          if (isUpcoming)
+                            Checkbox(
+                              value: isSelected,
+                              onChanged: (val) {
+                                setState(() {
+                                  if (val == true) {
+                                    _selectedAppointmentIds.add(apt.id);
+                                  } else {
+                                    _selectedAppointmentIds.remove(apt.id);
+                                  }
+                                });
+                              },
+                            ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      apt.id,
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.primary),
+                                    ),
+                                    StatusBadge(status: apt.status, language: lang),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  lang == 'bn' ? apt.patientNameBn : apt.patientName,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                ),
+                                Text(
+                                  '${apt.date} • ${apt.time} (${apt.durationMinutes}m)',
+                                  style: const TextStyle(fontSize: 12, color: AppColors.lightTextMuted),
+                                ),
+                                if (apt.isDelayed)
+                                  Text(
+                                    'Pushed +${apt.delayMinutes} mins (${apt.delayReason ?? "Delay"})',
+                                    style: const TextStyle(fontSize: 11, color: Colors.amber, fontWeight: FontWeight.bold),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.video_call_rounded, color: AppColors.primary),
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => DoctorConsultationScreen(
+                                    appointment: apt,
+                                    state: widget.state,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+}

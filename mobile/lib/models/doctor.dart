@@ -1,0 +1,115 @@
+class Doctor {
+  final String id;
+  final String name;
+  final String nameBn;
+  final String degrees;
+  final String specialty;
+  final String specialtyBn;
+  final int experienceYears;
+  final String affiliation;
+  final String affiliationBn;
+  final double rating;
+  final int reviewCount;
+  final List<String> languages;
+  final List<String> languagesBn;
+  final int consultationFee;
+  final String currency;
+  final String nextAvailable;
+  final String nextAvailableBn;
+  final bool isOnline;
+  final String gender;
+  bool isVerified;
+  String status; // 'active' | 'inactive'
+  final String bmdcRegNumber;
+  final String email;
+  final String phone;
+  final String about;
+  final String aboutBn;
+
+  Doctor({
+    required this.id,
+    required this.name,
+    required this.nameBn,
+    required this.degrees,
+    required this.specialty,
+    required this.specialtyBn,
+    required this.experienceYears,
+    required this.affiliation,
+    required this.affiliationBn,
+    required this.rating,
+    required this.reviewCount,
+    required this.languages,
+    required this.languagesBn,
+    required this.consultationFee,
+    this.currency = '৳',
+    required this.nextAvailable,
+    required this.nextAvailableBn,
+    this.isOnline = true,
+    required this.gender,
+    this.isVerified = true,
+    this.status = 'active',
+    required this.bmdcRegNumber,
+    required this.email,
+    required this.phone,
+    required this.about,
+    required this.aboutBn,
+  });
+
+  Doctor copyWith({
+    String? name,
+    String? nameBn,
+    String? degrees,
+    String? specialty,
+    String? specialtyBn,
+    int? experienceYears,
+    String? affiliation,
+    String? affiliationBn,
+    double? rating,
+    int? reviewCount,
+    List<String>? languages,
+    List<String>? languagesBn,
+    int? consultationFee,
+    String? currency,
+    String? nextAvailable,
+    String? nextAvailableBn,
+    bool? isOnline,
+    String? gender,
+    bool? isVerified,
+    String? status,
+    String? bmdcRegNumber,
+    String? email,
+    String? phone,
+    String? about,
+    String? aboutBn,
+  }) {
+    return Doctor(
+      id: id,
+      name: name ?? this.name,
+      nameBn: nameBn ?? this.nameBn,
+      degrees: degrees ?? this.degrees,
+      specialty: specialty ?? this.specialty,
+      specialtyBn: specialtyBn ?? this.specialtyBn,
+      experienceYears: experienceYears ?? this.experienceYears,
+      affiliation: affiliation ?? this.affiliation,
+      affiliationBn: affiliationBn ?? this.affiliationBn,
+      rating: rating ?? this.rating,
+      reviewCount: reviewCount ?? this.reviewCount,
+      languages: languages ?? this.languages,
+      languagesBn: languagesBn ?? this.languagesBn,
+      consultationFee: consultationFee ?? this.consultationFee,
+      currency: currency ?? this.currency,
+      nextAvailable: nextAvailable ?? this.nextAvailable,
+      nextAvailableBn: nextAvailableBn ?? this.nextAvailableBn,
+      isOnline: isOnline ?? this.isOnline,
+      gender: gender ?? this.gender,
+      isVerified: isVerified ?? this.isVerified,
+      status: status ?? this.status,
+      bmdcRegNumber: bmdcRegNumber ?? this.bmdcRegNumber,
+      email: email ?? this.email,
+      phone: phone ?? this.phone,
+      about: about ?? this.about,
+      aboutBn: aboutBn ?? this.aboutBn,
+    );
+  }
+}
+

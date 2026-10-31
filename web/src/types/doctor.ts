@@ -20,6 +20,11 @@ export interface Doctor {
   gender: 'male' | 'female'
   about: string
   aboutBn: string
+  isVerified?: boolean
+  status?: 'active' | 'inactive'
+  bmdcRegNumber?: string
+  email?: string
+  phone?: string
 }
 
 export type DoctorFilterOptions = {
@@ -28,4 +33,3 @@ export type DoctorFilterOptions = {
   availability: 'all' | 'today' | 'online'
   gender: 'all' | 'female' | 'male'
 }
-
