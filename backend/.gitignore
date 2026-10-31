@@ -1,0 +1,19 @@
+# Virtual environment
+.venv/
+venv/
+ENV/
+env/
+
+# Environment variables and secrets
+.env
+*.env.local
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+
+# Chroma vector database (can be regenerated with ingest.py)
+chroma_db/

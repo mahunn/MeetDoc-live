@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
   BotIcon,
@@ -19,74 +19,58 @@ interface ChatMessage {
   time: string
   isEmergency?: boolean
   recommendedSpecialty?: string
+  confidence?: string
+  citation?: string
+  disease?: string
+  status?: string
 }
 
 interface SuggestedPrompt {
   label: string
   symptoms: string[]
-  aiReply: string
-  specialty: string
-  isEmergency: boolean
 }
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 let nextMsgId = 100
 const getNextMsgId = () => `msg-${++nextMsgId}`
 
 const SUGGESTED_PROMPTS: SuggestedPrompt[] = [
   {
-    label: 'Fever & sore throat (3 days)',
-    symptoms: ['Fever', 'Sore Throat', 'Body Ache'],
-    aiReply:
-      'A high fever lasting over 3 days accompanied by throat pain commonly points to a pharyngeal or upper respiratory tract infection. Have you noticed difficulty swallowing or tonsillar white spots?',
-    specialty: 'Family Medicine & Primary Care',
-    isEmergency: false,
+    label: 'I have severe burning chest pain after meals and acid reflux',
+    symptoms: ['Chest Burning', 'Acid Reflux'],
   },
   {
-    label: 'Sudden chest pressure & sweating',
-    symptoms: ['Chest Pressure', 'Sweating', 'Radiating Pain'],
-    aiReply:
-      'RED-FLAG SYMPTOM DETECTED: Sudden retrosternal chest tightness, pain radiating to the jaw/arm, or sweating can indicate acute coronary syndrome or myocardial infarction.',
-    specialty: 'Cardiology & Heart Health',
-    isEmergency: true,
+    label: 'Sudden retrosternal chest pressure, shortness of breath, and sweating',
+    symptoms: ['Chest Pressure', 'Sweating', 'Dyspnea'],
   },
   {
-    label: 'Severe migraine & light sensitivity',
+    label: 'Severe throbbing headache with light sensitivity and nausea for 2 days',
     symptoms: ['Throbbing Headache', 'Photophobia', 'Nausea'],
-    aiReply:
-      'Unilateral throbbing head pain sensitive to bright lights or sound aligns with migraine with aura. Do you experience visual blind spots or numbness?',
-    specialty: 'Neurology',
-    isEmergency: false,
   },
   {
-    label: 'Persistent itchy skin rash on arm',
+    label: 'Persistent itchy dry skin rash with red patches on my arm',
     symptoms: ['Skin Erythema', 'Pruritus', 'Dry Patches'],
-    aiReply:
-      'An erythematous itchy rash localized to the limbs typically suggests contact dermatitis, eczema, or an allergic reaction. Have you used any new soaps, cosmetics, or topical chemicals?',
-    specialty: 'Dermatology & Skin Care',
-    isEmergency: false,
   },
   {
-    label: 'Child with barking cough & fever',
-    symptoms: ['Barking Cough', 'Pediatric Fever', 'Stridor'],
-    aiReply:
-      'Barking seal-like cough in pediatric patients is frequently associated with croup or viral laryngotracheobronchitis. Is there any noticeable chest indrawing while breathing?',
-    specialty: 'Pediatrics (Child Health)',
-    isEmergency: false,
+    label: 'Child has high fever, runny nose, and barking seal-like cough',
+    symptoms: ['Barking Cough', 'Pediatric Fever'],
   },
 ]
 
 export const PatientAiAssistant = () => {
   const { language } = useLanguage()
 
+  const [sessionId, setSessionId] = useState<string>(() => `session-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`)
   const [inputMessage, setInputMessage] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
-      id: 'msg-1',
+      id: 'msg-init',
       sender: 'ai',
       text:
         language === 'bn'
-          ? 'আসসালামু আলাইকুম! আমি কিউরাএআই (CuraAI), আপনার প্রাথমিক স্বাস্থ্য সহায়ক। আপনার শারীরিক কোনো লক্ষণ বা উপসর্গ থাকলে আমাকে জানান। আমি আপনাকে উপযুক্ত বিশেষজ্ঞ চিকিৎসক বেছে নিতে সহায়তা করব।'
-          : 'Hello! I am CuraAI, your preliminary clinical triage assistant. Please describe your symptoms or discomfort, and I will help determine urgency and recommend matching medical specialists.',
+          ? 'আসসালামু আলাইকুম! আমি কিউরাএআই (CuraAI), আপনার ক্লিনিক্যাল ট্রায়াজ সহকারী। আপনার কোনো শারীরিক বা মানসিক লক্ষণ থাকলে বিস্তারিত লিখুন। আমি আপনাকে প্রাথমিক তথ্য প্রদান করব এবং সঠিক বিশেষজ্ঞ চিকিৎসকের সাথে পরামর্শ করার সুপারিশ করব।'
+          : 'Hello! I am CuraAI, your preliminary clinical triage assistant powered by our medical RAG knowledge base. Please describe your symptoms or discomfort, and I will evaluate them, verify clinical evidence, and recommend matching specialists.',
       time: '10:00 AM',
     },
   ])
@@ -95,108 +79,165 @@ export const PatientAiAssistant = () => {
   const [recommendedSpecialty, setRecommendedSpecialty] = useState<string | null>(null)
   const [emergencyAlert, setEmergencyAlert] = useState<string | null>(null)
   const [isTyping, setIsTyping] = useState(false)
+  const [backendError, setBackendError] = useState<string | null>(null)
+
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  useEffect(() => {
+    scrollToBottom()
+  }, [messages, isTyping])
+
+  const handleResetSession = async () => {
+    try {
+      await fetch(`${API_BASE_URL}/reset-session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId }),
+      }).catch(() => null)
+    } catch {
+      // Ignore network errors on reset
+    }
+
+    const newSessionId = `session-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`
+    setSessionId(newSessionId)
+    setExtractedSymptoms([])
+    setRecommendedSpecialty(null)
+    setEmergencyAlert(null)
+    setBackendError(null)
+    setMessages([
+      {
+        id: getNextMsgId(),
+        sender: 'ai',
+        text:
+          language === 'bn'
+            ? 'নতুন সেশন শুরু হয়েছে। আপনার নতুন কোনো শারীরিক লক্ষণ বা জিজ্ঞাসা থাকলে জানান।'
+            : 'New triage session started. Please describe any symptoms or medical inquiries.',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      },
+    ])
+  }
+
+  const sendQueryToBackend = async (userText: string) => {
+    setIsTyping(true)
+    setBackendError(null)
+
+    const isFirst = messages.filter((m) => m.sender === 'user').length === 0
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/ask`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          session_id: sessionId,
+          message: userText,
+          is_first_message: isFirst,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error(`Server returned HTTP ${response.status}`)
+      }
+
+      const data = await response.json()
+
+      const aiMsg: ChatMessage = {
+        id: getNextMsgId(),
+        sender: 'ai',
+        text: data.reply || data.final_answer || 'No response returned from medical engine.',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        isEmergency: data.is_emergency,
+        recommendedSpecialty: data.recommended_specialty,
+        confidence: data.confidence,
+        citation: data.citation,
+        disease: data.disease,
+        status: data.status,
+      }
+
+      setMessages((prev) => [...prev, aiMsg])
+
+      if (data.recommended_specialty) {
+        setRecommendedSpecialty(data.recommended_specialty)
+      }
+
+      if (data.disease && !extractedSymptoms.includes(data.disease)) {
+        setExtractedSymptoms((prev) => Array.from(new Set([...prev, data.disease])))
+      }
+
+      if (data.is_emergency) {
+        setEmergencyAlert(
+          language === 'bn'
+            ? 'জরুরি সতর্কবার্তা: আপনার উল্লেখিত লক্ষণসমূহ জরুরি চিকিৎসার নির্দেশক হতে পারে। অবিলম্বে ৯৯৯ নম্বরে কল করুন অথবা নিকটস্থ হাসপাতালের জরুরি বিভাগে যোগাযোগ করুন।'
+            : 'CRITICAL WARNING: The reported symptoms may indicate an acute or emergency medical situation. Please call 999 or proceed to the nearest emergency department immediately.'
+        )
+      }
+
+      // If medication question rejected
+      if (data.status === 'REJECT') {
+        // Keep existing alerts intact
+      }
+    } catch (err: unknown) {
+      console.error('Cura AI API Error:', err)
+      setBackendError(
+        'Unable to reach Cura AI backend at http://localhost:8000. Please ensure the Python server is running.'
+      )
+
+      const fallbackMsg: ChatMessage = {
+        id: getNextMsgId(),
+        sender: 'ai',
+        text:
+          language === 'bn'
+            ? 'সার্ভারের সাথে সংযোগ স্থাপন করা যাচ্ছে না। অনুগ্রহ করে ব্যাকএন্ড সক্রিয় রয়েছে কিনা পরীক্ষা করুন।'
+            : 'Connection to Cura AI server failed. Please verify that the backend is running at http://localhost:8000.',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        isEmergency: false,
+      }
+      setMessages((prev) => [...prev, fallbackMsg])
+    } finally {
+      setIsTyping(false)
+    }
+  }
 
   const handleSelectPrompt = (prompt: SuggestedPrompt) => {
+    if (isTyping) return
+
     const userMsg: ChatMessage = {
       id: getNextMsgId(),
       sender: 'user',
       text: prompt.label,
-      time: 'Just now',
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }
 
     setMessages((prev) => [...prev, userMsg])
     setExtractedSymptoms((prev) => Array.from(new Set([...prev, ...prompt.symptoms])))
-    setIsTyping(true)
-
-    setTimeout(() => {
-      const aiMsg: ChatMessage = {
-        id: getNextMsgId(),
-        sender: 'ai',
-        text: prompt.aiReply,
-        time: 'Just now',
-        isEmergency: prompt.isEmergency,
-        recommendedSpecialty: prompt.specialty,
-      }
-      setMessages((prev) => [...prev, aiMsg])
-      setRecommendedSpecialty(prompt.specialty)
-      if (prompt.isEmergency) {
-        setEmergencyAlert(
-          language === 'bn'
-            ? 'জরুরি সতর্কবার্তা: বুকে চাপ বা শ্বাসকষ্টের ক্ষেত্রে অবিলম্বে ৯৯৯ নম্বরে কল করুন অথবা নিকটস্থ হাসপাতালের জরুরি বিভাগে যান।'
-            : 'CRITICAL WARNING: Acute chest tightness or stroke symptoms require immediate emergency room care. Call 999 (National Emergency) or visit the nearest hospital emergency unit immediately.'
-        )
-      } else {
-        setEmergencyAlert(null)
-      }
-      setIsTyping(false)
-    }, 800)
+    sendQueryToBackend(prompt.label)
   }
 
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!inputMessage.trim()) return
+    if (!inputMessage.trim() || isTyping) return
 
     const userText = inputMessage.trim()
     const userMsg: ChatMessage = {
       id: getNextMsgId(),
       sender: 'user',
       text: userText,
-      time: 'Just now',
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     }
 
     setMessages((prev) => [...prev, userMsg])
     setInputMessage('')
-    setIsTyping(true)
 
-    // Check keywords for triage simulation
-    setTimeout(() => {
-      const lower = userText.toLowerCase()
-      let reply: string
-      let spec: string
-      let emergency = false
+    // Add snippet to symptoms display
+    const snippet = userText.length > 30 ? userText.slice(0, 30) + '...' : userText
+    setExtractedSymptoms((prev) => Array.from(new Set([...prev, snippet])))
 
-      if (lower.includes('chest') || lower.includes('heart') || lower.includes('breath')) {
-        reply =
-          'Chest pain, palpitations, or respiratory distress should be evaluated with urgency. If pain is severe, crushing, or accompanied by dizziness, seek emergency care immediately.'
-        spec = 'Cardiology & Heart Health'
-        emergency = true
-        setEmergencyAlert('CRITICAL WARNING: Immediate in-person hospital evaluation advised.')
-      } else if (lower.includes('skin') || lower.includes('rash') || lower.includes('itch')) {
-        reply =
-          'Based on skin irritation and itching, dermatological evaluation is appropriate. Avoid scratching or applying harsh unverified remedies.'
-        spec = 'Dermatology & Skin Care'
-      } else if (lower.includes('head') || lower.includes('migraine') || lower.includes('dizzy')) {
-        reply =
-          'Headache and vestibular discomfort can be explored through a neurology or primary care telehealth review. Rest in a dark, quiet room.'
-        spec = 'Neurology'
-      } else if (lower.includes('child') || lower.includes('baby') || lower.includes('kid')) {
-        reply =
-          'Pediatric illnesses require specialized evaluation. Monitor hydration levels, body temperature, and alertness closely.'
-        spec = 'Pediatrics (Child Health)'
-      } else if (lower.includes('stress') || lower.includes('sleep') || lower.includes('anxiety')) {
-        reply =
-          'Chronic stress, sleep disruption, or persistent anxiety can benefit immensely from certified psychological consultation and guided therapy.'
-        spec = 'Mental Health & Therapy'
-      } else {
-        reply =
-          'Thank you for providing that detail. For ongoing symptoms, a virtual consultation with a general primary care physician is recommended for initial diagnostic workup.'
-        spec = 'Family Medicine & Primary Care'
-      }
-
-      setExtractedSymptoms((prev) => Array.from(new Set([...prev, userText.slice(0, 30)])))
-      setRecommendedSpecialty(spec)
-
-      const aiMsg: ChatMessage = {
-        id: `msg-${Date.now() + 1}`,
-        sender: 'ai',
-        text: reply,
-        time: 'Just now',
-        isEmergency: emergency,
-        recommendedSpecialty: spec,
-      }
-      setMessages((prev) => [...prev, aiMsg])
-      setIsTyping(false)
-    }, 800)
+    sendQueryToBackend(userText)
   }
 
   return (
@@ -204,13 +245,13 @@ export const PatientAiAssistant = () => {
       {/* Header & Disclaimer */}
       <div style={{ marginBottom: '1.25rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-          <span className="role-badge-pill role-badge-doctor">CuraAI v2.4</span>
+          <span className="role-badge-pill role-badge-doctor">CuraAI Integrated RAG</span>
           <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-            Clinical Triage Model (Simulated)
+            Clinical Retrieval-Augmented Generation
           </span>
         </div>
         <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: '4px 0', color: 'var(--color-text-title)' }}>
-          {language === 'bn' ? 'কিউরাএআই স্বাস্থ্য ট্রিয়াজ সহকারী' : 'CuraAI Medical Triage Assistant'}
+          {language === 'bn' ? 'কিউরাএআই স্বাস্থ্য ট্রায়াজ সহকারী' : 'CuraAI Medical Triage Assistant'}
         </h2>
         <div
           style={{
@@ -229,6 +270,27 @@ export const PatientAiAssistant = () => {
             : 'CuraAI is an informational triage and routing tool, not a definitive diagnosis or physician substitute. In case of life-threatening symptoms, immediately call 999 or proceed to an emergency department.'}
         </div>
       </div>
+
+      {/* Backend Connection Warning if triggered */}
+      {backendError && (
+        <div
+          style={{
+            backgroundColor: '#fef3c7',
+            border: '1px solid #f59e0b',
+            borderRadius: '8px',
+            padding: '0.75rem 1rem',
+            marginBottom: '1rem',
+            color: '#92400e',
+            fontSize: '0.85rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <span>⚠️ {backendError}</span>
+          <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>CORS / Localhost:8000</span>
+        </div>
+      )}
 
       {/* Emergency Alert Banner if triggered */}
       {emergencyAlert && (
@@ -297,19 +359,31 @@ export const PatientAiAssistant = () => {
               </div>
               <div>
                 <strong style={{ fontSize: '0.92rem', color: 'var(--color-text-title)' }}>CuraAI Clinical Agent</strong>
-                <div style={{ fontSize: '0.72rem', color: 'var(--color-secondary)' }}>● Online & Ready to triage</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--color-secondary)' }}>● Connected to RAG Engine</div>
               </div>
             </div>
 
-            {/* Direct Directory Bypass Button */}
-            <Link
-              to="/patient/find-doctors"
-              className="btn btn-secondary"
-              style={{ fontSize: '0.78rem', padding: '5px 10px' }}
-            >
-              <span>{language === 'bn' ? 'সরাসরি ডাক্তার খুঁজুন' : 'Skip to Directory'}</span>
-              <ArrowRightIcon size={12} />
-            </Link>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={handleResetSession}
+                className="btn btn-secondary"
+                style={{ fontSize: '0.75rem', padding: '4px 8px' }}
+                title="Start a new triage session"
+              >
+                {language === 'bn' ? 'নতুন সেশন' : 'Reset Session'}
+              </button>
+
+              {/* Direct Directory Bypass Button */}
+              <Link
+                to="/patient/find-doctors"
+                className="btn btn-secondary"
+                style={{ fontSize: '0.78rem', padding: '5px 10px' }}
+              >
+                <span>{language === 'bn' ? 'সরাসরি ডাক্তার খুঁজুন' : 'Directory'}</span>
+                <ArrowRightIcon size={12} />
+              </Link>
+            </div>
           </div>
 
           {/* Chat Messages Scrollable Area */}
@@ -356,7 +430,7 @@ export const PatientAiAssistant = () => {
 
                   <div
                     style={{
-                      maxWidth: '75%',
+                      maxWidth: '78%',
                       padding: '10px 14px',
                       borderRadius: isAi ? '4px 16px 16px 16px' : '16px 4px 16px 16px',
                       backgroundColor: isAi
@@ -375,7 +449,59 @@ export const PatientAiAssistant = () => {
                       boxShadow: 'var(--shadow-sm)',
                     }}
                   >
-                    <div>{m.text}</div>
+                    {/* Status/Confidence Pill if available */}
+                    {isAi && m.confidence && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                        <span
+                          style={{
+                            fontSize: '0.68rem',
+                            padding: '2px 6px',
+                            borderRadius: '4px',
+                            backgroundColor:
+                              m.confidence === 'HIGH' ? '#dcfce7' : m.confidence === 'MEDIUM' ? '#fef3c7' : '#f1f5f9',
+                            color:
+                              m.confidence === 'HIGH' ? '#166534' : m.confidence === 'MEDIUM' ? '#92400e' : '#475569',
+                            fontWeight: 600,
+                          }}
+                        >
+                          Confidence: {m.confidence}
+                        </span>
+                        {m.status === 'FOLLOWUP_REQUIRED' && (
+                          <span
+                            style={{
+                              fontSize: '0.68rem',
+                              padding: '2px 6px',
+                              borderRadius: '4px',
+                              backgroundColor: '#e0e7ff',
+                              color: '#3730a3',
+                              fontWeight: 600,
+                            }}
+                          >
+                            Follow-up required
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
+
+                    {/* Source Citation if available */}
+                    {isAi && m.citation && (
+                      <div
+                        style={{
+                          marginTop: '8px',
+                          padding: '6px 8px',
+                          backgroundColor: 'rgba(0,0,0,0.03)',
+                          borderRadius: '4px',
+                          borderLeft: '3px solid var(--color-secondary)',
+                          fontSize: '0.72rem',
+                          color: 'var(--color-text-muted)',
+                        }}
+                      >
+                        <strong>Source:</strong> {m.citation}
+                      </div>
+                    )}
+
                     <div
                       style={{
                         fontSize: '0.68rem',
@@ -410,11 +536,12 @@ export const PatientAiAssistant = () => {
             })}
 
             {isTyping && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-text-muted)', fontSize: '0.8rem', padding: '4px 8px' }}>
                 <span className="inline-dot" />
-                <span>CuraAI is analyzing clinical criteria...</span>
+                <span>CuraAI is analyzing clinical evidence and knowledge base...</span>
               </div>
             )}
+            <div ref={messagesEndRef} />
           </div>
 
           {/* Quick Suggested Symptom Prompts */}
@@ -432,6 +559,7 @@ export const PatientAiAssistant = () => {
               <button
                 key={p.label}
                 type="button"
+                disabled={isTyping}
                 onClick={() => handleSelectPrompt(p)}
                 style={{
                   padding: '5px 10px',
@@ -441,14 +569,15 @@ export const PatientAiAssistant = () => {
                   color: 'var(--color-text-body)',
                   fontSize: '0.75rem',
                   whiteSpace: 'nowrap',
-                  cursor: 'pointer',
+                  cursor: isTyping ? 'not-allowed' : 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '4px',
+                  opacity: isTyping ? 0.6 : 1,
                 }}
               >
                 <SparklesIcon size={12} className="text-teal" />
-                <span>{p.label}</span>
+                <span>{p.label.length > 36 ? p.label.slice(0, 36) + '...' : p.label}</span>
               </button>
             ))}
           </div>
@@ -470,9 +599,10 @@ export const PatientAiAssistant = () => {
               placeholder={
                 language === 'bn'
                   ? 'আপনার কোনো লক্ষণ বা কষ্ট বিস্তারিত লিখুন...'
-                  : 'Describe how you feel (e.g., headache for 2 days, persistent rash)...'
+                  : 'Describe how you feel (e.g., burning chest pain after meals)...'
               }
               value={inputMessage}
+              disabled={isTyping}
               onChange={(e) => setInputMessage(e.target.value)}
               style={{ flex: 1, fontSize: '0.88rem' }}
             />
@@ -483,7 +613,7 @@ export const PatientAiAssistant = () => {
               style={{ padding: '8px 14px' }}
             >
               <SendIcon size={16} />
-              <span>Send</span>
+              <span>{isTyping ? '...' : 'Send'}</span>
             </button>
           </form>
         </div>
@@ -518,7 +648,7 @@ export const PatientAiAssistant = () => {
             ) : (
               <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
                 {language === 'bn'
-                  ? 'কোনো লক্ষণ এখনো শনাক্ত করা হয়নি। চ্যাট শুরু করুন বা বামে প্রম্পট চাপুন।'
+                  ? 'কোনো লক্ষণ এখনো শনাক্ত করা হয়নি। চ্যাট শুরু করুন বা নিচের প্রম্পট চাপুন।'
                   : 'No symptoms logged yet. Chat with CuraAI or click a suggested prompt to begin.'}
               </p>
             )}
@@ -542,7 +672,7 @@ export const PatientAiAssistant = () => {
 
               <Link
                 to={`/patient/find-doctors?specialty=${encodeURIComponent(
-                  recommendedSpecialty || 'Family Medicine'
+                  recommendedSpecialty || 'Family Medicine & Primary Care'
                 )}`}
                 className="btn btn-primary"
                 style={{
