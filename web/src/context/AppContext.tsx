@@ -148,9 +148,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [appointments, setAppointments] = useState<Appointment[]>(() =>
     loadStorage(STORAGE_KEYS.APPOINTMENTS, INITIAL_APPOINTMENTS)
   )
-  const [schedule, setSchedule] = useState<DoctorScheduleDay[]>(() =>
-    loadStorage(STORAGE_KEYS.SCHEDULE, INITIAL_SCHEDULE)
-  )
+  const [schedule, setSchedule] = useState<DoctorScheduleDay[]>(() => {
+    const raw = loadStorage(STORAGE_KEYS.SCHEDULE, INITIAL_SCHEDULE)
+    return raw.map((day: any) => {
+      if (Array.isArray(day.intervals) && day.intervals.length > 0) {
+        return day as DoctorScheduleDay
+      }
+      if (day.isAvailable && day.startTime && day.endTime) {
+        return {
+          ...day,
+          intervals: [{ startTime: day.startTime, endTime: day.endTime }],
+        } as DoctorScheduleDay
+      }
+      return {
+        ...day,
+        intervals: [],
+      } as DoctorScheduleDay
+    })
+  })
   const [blackoutDates, setBlackoutDates] = useState<BlackoutDate[]>(() =>
     loadStorage(STORAGE_KEYS.BLACKOUT, INITIAL_BLACKOUT_DATES)
   )
