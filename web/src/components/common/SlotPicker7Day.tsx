@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react'
 import { CalendarIcon, CheckCircleIcon } from '../Icons'
 import { useLanguage } from '../../context/useLanguage'
 import { useApp } from '../../context/AppContext'
+import { generateSlotsForIntervals, formatTime12Hour } from '../../utils/scheduleUtils'
 
 interface SlotPicker7DayProps {
   doctorId: string
@@ -47,18 +48,6 @@ export const SlotPicker7Day: React.FC<SlotPicker7DayProps> = ({
   )
   const [activeTime, setActiveTime] = useState<string>(propSelectedTime || '')
 
-  // Generate standard 30-min slots from 07:00 to 22:00 (10:00 PM)
-  const allTimeSlots = useMemo(() => {
-    const slots: string[] = []
-    for (let hour = 7; hour <= 21; hour++) {
-      const hStr = String(hour).padStart(2, '0')
-      slots.push(`${hStr}:00`)
-      slots.push(`${hStr}:30`)
-    }
-    slots.push('22:00')
-    return slots
-  }, [])
-
   // Check if activeDate is a blackout date for this doctor
   const isBlackout = blackoutDates.some(
     (b) => b.doctorId === doctorId && b.date === activeDate
@@ -70,7 +59,23 @@ export const SlotPicker7Day: React.FC<SlotPicker7DayProps> = ({
     weekday: 'long',
   })
   const scheduleDay = schedule.find((s) => s.day === dayOfWeekName)
-  const isWorkingDay = scheduleDay ? scheduleDay.isAvailable : true
+  const isWorkingDay = Boolean(
+    scheduleDay?.isAvailable &&
+      ((scheduleDay.intervals && scheduleDay.intervals.length > 0) ||
+        (scheduleDay.startTime && scheduleDay.endTime))
+  )
+
+  // Strictly generate 30-min slots from doctor's availability intervals
+  const daySlots = useMemo(() => {
+    if (!isWorkingDay || isBlackout || !scheduleDay) return []
+    const intervals =
+      scheduleDay.intervals && scheduleDay.intervals.length > 0
+        ? scheduleDay.intervals
+        : scheduleDay.startTime && scheduleDay.endTime
+        ? [{ startTime: scheduleDay.startTime, endTime: scheduleDay.endTime }]
+        : []
+    return generateSlotsForIntervals(intervals)
+  }, [scheduleDay, isWorkingDay, isBlackout])
 
   // Get all booked slots for this doctor on activeDate
   const bookedSlots = useMemo(() => {
@@ -91,13 +96,7 @@ export const SlotPicker7Day: React.FC<SlotPicker7DayProps> = ({
   }
 
   // Formatting helper for 12h AM/PM
-  const formatSlotTime = (slot: string) => {
-    const [h, m] = slot.split(':')
-    const hour = parseInt(h, 10)
-    const ampm = hour >= 12 ? 'PM' : 'AM'
-    const displayHour = hour % 12 === 0 ? 12 : hour % 12
-    return `${displayHour}:${m} ${ampm}`
-  }
+  const formatSlotTime = (slot: string) => formatTime12Hour(slot)
 
   return (
     <div className="slot-picker-container" style={{ marginTop: '1rem' }}>
@@ -209,7 +208,7 @@ export const SlotPicker7Day: React.FC<SlotPicker7DayProps> = ({
             {blackoutDates.find((b) => b.doctorId === doctorId && b.date === activeDate)?.reason || 'Annual leave or clinical conference.'}
           </p>
         </div>
-      ) : !isWorkingDay ? (
+      ) : !isWorkingDay || daySlots.length === 0 ? (
         <div
           style={{
             padding: '2rem',
@@ -219,7 +218,7 @@ export const SlotPicker7Day: React.FC<SlotPicker7DayProps> = ({
             color: 'var(--color-text-muted)',
           }}
         >
-          <strong>{language === 'bn' ? 'এই বারে ডাক্তারের সাপ্তাহিক ছুটি' : `Doctor is not scheduled on ${dayOfWeekName}s.`}</strong>
+          <strong>{language === 'bn' ? 'এই বারে ডাক্তারের কোনো পরামর্শ শিডিউল নেই' : `No consultation hours available on ${dayOfWeekName}s.`}</strong>
           <p style={{ fontSize: '0.85rem', marginTop: '4px' }}>
             {language === 'bn' ? 'অনুগ্রহ করে উপরের অন্য কোনো কর্মদিবস বেছে নিন।' : 'Please select another weekday from the top bar.'}
           </p>
@@ -236,7 +235,7 @@ export const SlotPicker7Day: React.FC<SlotPicker7DayProps> = ({
               padding: '4px',
             }}
           >
-            {allTimeSlots.map((slot) => {
+            {daySlots.map((slot) => {
               const isBooked = bookedSlots.includes(slot)
               const isSelected = activeTime === slot
               const isAvailable = !isBooked

@@ -78,12 +78,19 @@ export interface Appointment {
   delayReason?: string
 }
 
+export interface TimeInterval {
+  id?: string
+  startTime: string // "HH:mm" (e.g. "10:00")
+  endTime: string   // "HH:mm" (e.g. "13:00")
+}
+
 export interface DoctorScheduleDay {
   day: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
   isAvailable: boolean
-  startTime: string // "07:00"
-  endTime: string   // "22:00"
-  slotDurationMinutes: number // 30
+  intervals: TimeInterval[]
+  startTime?: string // legacy fallback (e.g. "07:00")
+  endTime?: string   // legacy fallback (e.g. "22:00")
+  slotDurationMinutes?: number // 30
 }
 
 export interface BlackoutDate {

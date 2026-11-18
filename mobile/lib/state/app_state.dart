@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../data/mock_data.dart';
+import '../utils/schedule_utils.dart';
 
 class AppState extends ChangeNotifier {
   String _currentRole = 'patient'; // 'patient' | 'doctor' | 'admin'
@@ -53,6 +54,7 @@ class AppState extends ChangeNotifier {
           .map((s) => DoctorScheduleDay(
                 day: s.day,
                 isAvailable: s.isAvailable,
+                intervals: s.intervals.map((i) => i.copyWith()).toList(),
                 startTime: s.startTime,
                 endTime: s.endTime,
                 slotDurationMinutes: s.slotDurationMinutes,
@@ -148,10 +150,10 @@ class AppState extends ChangeNotifier {
     final schedules = getScheduleForDoctor(doctorId);
     final daySched = schedules.firstWhere(
       (s) => s.day == dayName,
-      orElse: () => DoctorScheduleDay(day: dayName, isAvailable: true),
+      orElse: () => DoctorScheduleDay(day: dayName, isAvailable: false),
     );
 
-    if (!daySched.isAvailable) return [];
+    if (!daySched.isAvailable || daySched.intervals.isEmpty) return [];
 
     final bookedSlots = _appointments
         .where((a) =>
@@ -162,20 +164,8 @@ class AppState extends ChangeNotifier {
         .map((a) => a.time)
         .toSet();
 
-    final List<String> slots = [];
-    final startHour = int.parse(daySched.startTime.split(':')[0]);
-    final endHour = int.parse(daySched.endTime.split(':')[0]);
-
-    for (int h = startHour; h < endHour; h++) {
-      for (int m = 0; m < 60; m += daySched.slotDurationMinutes) {
-        final slotStr =
-            '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
-        if (!bookedSlots.contains(slotStr)) {
-          slots.add(slotStr);
-        }
-      }
-    }
-    return slots;
+    final allSlots = generateSlotsForIntervals(daySched.intervals);
+    return allSlots.where((slot) => !bookedSlots.contains(slot)).toList();
   }
 
   // 1. Book Appointment
