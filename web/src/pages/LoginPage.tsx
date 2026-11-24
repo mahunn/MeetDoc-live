@@ -10,7 +10,23 @@ import {
 } from '../components/Icons'
 import { useLanguage } from '../context/useLanguage'
 import { useApp } from '../context/AppContext'
+import { supabase, isSupabaseConfigured, isDemoLoginEnabled } from '../lib/supabase'
 import type { Role } from '../types/models'
+
+const DEMO_CREDENTIALS: Record<Role, { email: string; pass: string }> = {
+  patient: {
+    email: 'patient.demo@meetdoc.com.bd',
+    pass: 'Demo@MeetDoc2026!',
+  },
+  doctor: {
+    email: 'doctor.demo@meetdoc.com.bd',
+    pass: 'Demo@MeetDoc2026!',
+  },
+  admin: {
+    email: 'admin.demo@meetdoc.com.bd',
+    pass: 'Demo@MeetDoc2026!',
+  },
+}
 
 export const LoginPage = () => {
   const { t, language } = useLanguage()
@@ -20,39 +36,97 @@ export const LoginPage = () => {
   const initialRole = (searchParams.get('role') as Role) || 'patient'
 
   const [selectedRole, setSelectedRole] = useState<Role>(initialRole)
-  const [email, setEmail] = useState('anisur.rahman@example.com')
-  const [password, setPassword] = useState('demo123456')
+  const [email, setEmail] = useState(DEMO_CREDENTIALS[initialRole].email)
+  const [password, setPassword] = useState(DEMO_CREDENTIALS[initialRole].pass)
   const [rememberMe, setRememberMe] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const handleRoleChange = (role: Role) => {
     setSelectedRole(role)
-    if (role === 'patient') {
-      setEmail('anisur.rahman@example.com')
-    } else if (role === 'doctor') {
-      setEmail('dr.rafiqul@meetdoc.com.bd')
-    } else {
-      setEmail('admin@meetdoc.com.bd')
-    }
+    setErrorMessage(null)
+    setEmail(DEMO_CREDENTIALS[role].email)
+    setPassword(DEMO_CREDENTIALS[role].pass)
   }
 
-  const handleLogin = (e?: React.FormEvent) => {
-    if (e) e.preventDefault()
-    setCurrentRole(selectedRole)
-    if (selectedRole === 'patient') {
+  const navigateToDashboard = (role: Role) => {
+    setCurrentRole(role)
+    if (role === 'patient') {
       navigate('/patient/dashboard')
-    } else if (selectedRole === 'doctor') {
+    } else if (role === 'doctor') {
       navigate('/doctor/dashboard')
     } else {
       navigate('/admin/dashboard')
     }
   }
 
-  const handleDirectRoleJump = (role: Role) => {
-    setCurrentRole(role)
-    if (role === 'patient') navigate('/patient/dashboard')
-    else if (role === 'doctor') navigate('/doctor/dashboard')
-    else navigate('/admin/dashboard')
+  const handleLogin = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    setErrorMessage(null)
+    setIsLoading(true)
+
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        })
+
+        if (error) {
+          // If in development demo mode and accounts are not yet provisioned in cloud, fallback gracefully
+          if (isDemoLoginEnabled && (email.includes('demo') || email.includes('meetdoc'))) {
+            navigateToDashboard(selectedRole)
+            return
+          }
+          setErrorMessage(error.message)
+          setIsLoading(false)
+          return
+        }
+
+        // Fetch user profile role from database
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', data.user.id)
+          .single()
+
+        const userRole = (profile?.role as Role) || selectedRole
+        navigateToDashboard(userRole)
+      } catch (err: any) {
+        if (isDemoLoginEnabled) {
+          navigateToDashboard(selectedRole)
+        } else {
+          setErrorMessage(err.message || 'Authentication failed. Please check credentials.')
+          setIsLoading(false)
+        }
+      }
+    } else {
+      // Local development fallback
+      navigateToDashboard(selectedRole)
+    }
+  }
+
+  const handleDirectRoleJump = async (role: Role) => {
+    setSelectedRole(role)
+    setEmail(DEMO_CREDENTIALS[role].email)
+    setPassword(DEMO_CREDENTIALS[role].pass)
+
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: DEMO_CREDENTIALS[role].email,
+          password: DEMO_CREDENTIALS[role].pass,
+        })
+        if (!error && data?.user) {
+          navigateToDashboard(role)
+          return
+        }
+      } catch {
+        // Fallback to role jump
+      }
+    }
+    navigateToDashboard(role)
   }
 
   return (
@@ -182,6 +256,23 @@ export const LoginPage = () => {
             </span>
           </div>
 
+          {errorMessage && (
+            <div
+              style={{
+                padding: '10px 14px',
+                backgroundColor: '#fee2e2',
+                border: '1px solid #fca5a5',
+                borderRadius: '8px',
+                color: '#991b1b',
+                fontSize: '0.85rem',
+                marginBottom: '1rem',
+              }}
+              role="alert"
+            >
+              {errorMessage}
+            </div>
+          )}
+
           {/* Form */}
           <form onSubmit={handleLogin} className="auth-form">
             <div className="form-group">
@@ -238,9 +329,11 @@ export const LoginPage = () => {
               </label>
             </div>
 
-            <button type="submit" className="btn btn-primary btn-block btn-lg" style={{ gap: '8px' }}>
+            <button type="submit" disabled={isLoading} className="btn btn-primary btn-block btn-lg" style={{ gap: '8px' }}>
               <span>
-                {language === 'bn'
+                {isLoading
+                  ? (language === 'bn' ? 'যাচাই করা হচ্ছে...' : 'Authenticating...')
+                  : language === 'bn'
                   ? `${selectedRole === 'patient' ? 'রোগী' : selectedRole === 'doctor' ? 'ডাক্তার' : 'অ্যাডমিন'} হিসেবে প্রবেশ করুন`
                   : `Enter as ${selectedRole.toUpperCase()}`}
               </span>

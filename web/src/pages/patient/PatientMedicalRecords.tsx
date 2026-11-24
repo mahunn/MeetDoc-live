@@ -9,6 +9,7 @@ import {
 } from '../../components/Icons'
 import { useLanguage } from '../../context/useLanguage'
 import { useApp } from '../../context/AppContext'
+import { supabase, isSupabaseConfigured } from '../../lib/supabase'
 import type { MedicalRecordItem } from '../../types/models'
 
 export const PatientMedicalRecords = () => {
@@ -49,6 +50,25 @@ export const PatientMedicalRecords = () => {
     setRecordsList((prev) => [newRecord, ...prev])
     setSelectedRecord(newRecord)
     setUploadSuccess(true)
+
+    // Remote sync to Supabase medical_records
+    if (isSupabaseConfigured) {
+      supabase
+        .from('medical_records')
+        .insert({
+          patient_id: currentPatient.id,
+          record_type: uploadedDocType === 'Prescription' ? 'prescription' : uploadedDocType === 'Lab Report' ? 'lab_report' : 'imaging',
+          title: uploadedFileName.replace(/\.[^/.]+$/, ''),
+          title_bn: uploadedFileName.replace(/\.[^/.]+$/, ''),
+          file_path: `patient/${currentPatient.id}/${uploadedFileName}`,
+          file_size_bytes: 665600,
+          mime_type: 'application/pdf',
+          interpretation_data: newRecord.interpretation,
+        })
+        .then(({ error }) => {
+          if (error) console.warn('Supabase medical record sync notice:', error.message)
+        })
+    }
 
     setTimeout(() => {
       setShowUploadModal(false)

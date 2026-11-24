@@ -76,7 +76,7 @@ class Appointment {
     required this.doctorSpecialtyBn,
     required this.date,
     required this.time,
-    this.durationMinutes = 30,
+    this.durationMinutes = 20,
     required this.consultationFee,
     required this.doctorShare,
     required this.platformFee,
