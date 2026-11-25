@@ -3,6 +3,7 @@ import '../../../models/models.dart';
 import '../../../state/app_state.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/localization/app_translations.dart';
+import '../../../core/supabase/supabase_config.dart';
 
 class MedicalRecordsTab extends StatefulWidget {
   final AppState state;
@@ -119,6 +120,27 @@ class _MedicalRecordsTabState extends State<MedicalRecordsTab> {
                     );
 
                     widget.state.medicalRecords.insert(0, newRec);
+
+                    if (SupabaseConfig.isConfigured) {
+                      SupabaseConfig.client.from('medical_records').insert({
+                        'patient_id': widget.state.currentPatient.id,
+                        'record_type': selectedType == 'Prescription'
+                            ? 'prescription'
+                            : selectedType == 'Lab Report'
+                                ? 'lab_report'
+                                : 'imaging',
+                        'title': title,
+                        'title_bn': title,
+                        'file_path':
+                            'patient/${widget.state.currentPatient.id}/${newRec.fileName}',
+                        'file_size_bytes': 798720,
+                        'mime_type': 'application/pdf',
+                      }).catchError((err) {
+                        debugPrint(
+                            '[Supabase Mobile] Medical record sync notice: $err');
+                      });
+                    }
+
                     Navigator.pop(ctx);
                     setState(() => _selectedRecord = newRec);
 

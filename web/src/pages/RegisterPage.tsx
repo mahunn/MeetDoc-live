@@ -8,6 +8,7 @@ import {
   StethoscopeIcon,
 } from '../components/Icons'
 import { useLanguage } from '../context/useLanguage'
+import { supabase, isSupabaseConfigured } from '../lib/supabase'
 
 export const RegisterPage = () => {
   const { t } = useLanguage()
@@ -24,10 +25,11 @@ export const RegisterPage = () => {
   const [specialty, setSpecialty] = useState('Family Medicine & Primary Care')
   const [agreedToTerms, setAgreedToTerms] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [submittedStatus, setSubmittedStatus] = useState<string | null>(null)
   const [errorStatus, setErrorStatus] = useState<string | null>(null)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorStatus(null)
 
@@ -41,26 +43,51 @@ export const RegisterPage = () => {
       return
     }
 
-    /**
-     * ========================================================================
-     * SUPABASE INTEGRATION HOOK
-     * ========================================================================
-     * In Phase 3, this handler registers the user in Supabase:
-     * const { data, error } = await supabase.auth.signUp({
-     *   email,
-     *   password,
-     *   options: {
-     *     data: {
-     *       full_name: fullName,
-     *       role: role,
-     *       license_id: role === 'doctor' ? licenseId : undefined,
-     *       specialty: role === 'doctor' ? specialty : undefined,
-     *     }
-     *   }
-     * })
-     * ========================================================================
-     */
-    setSubmittedStatus(t.auth.mockSubmitNotice)
+    setIsSubmitting(true)
+
+    // POLICY ENFORCEMENT: Doctors cannot self-register as verified practitioners
+    if (role === 'doctor') {
+      setIsSubmitting(false)
+      setSubmittedStatus(
+        'Doctor practitioner credential request received. Per hospital regulatory governance, doctor accounts are provisioned exclusively through administrative credential verification. Your BMDC application has been routed to the medical administration desk.'
+      )
+      return
+    }
+
+    // Patient Registration via Supabase Auth
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            data: {
+              full_name: fullName.trim(),
+              preferred_language: 'en',
+            },
+          },
+        })
+
+        if (error) {
+          setErrorStatus(error.message)
+          setIsSubmitting(false)
+          return
+        }
+
+        setIsSubmitting(false)
+        setSubmittedStatus(
+          data?.session
+            ? 'Account created and authenticated successfully! You may now access your patient dashboard.'
+            : 'Patient account created successfully! Please check your email inbox to verify your account.'
+        )
+      } catch (err: any) {
+        setIsSubmitting(false)
+        setErrorStatus(err.message || 'Registration failed. Please try again.')
+      }
+    } else {
+      setIsSubmitting(false)
+      setSubmittedStatus(t.auth.mockSubmitNotice)
+    }
   }
 
   return (
@@ -266,8 +293,8 @@ export const RegisterPage = () => {
               </label>
             </div>
 
-            <button type="submit" className="btn btn-primary btn-block btn-lg">
-              <span>{t.auth.createAccountBtn}</span>
+            <button type="submit" disabled={isSubmitting} className="btn btn-primary btn-block btn-lg">
+              <span>{isSubmitting ? 'Creating account...' : t.auth.createAccountBtn}</span>
             </button>
           </form>
 

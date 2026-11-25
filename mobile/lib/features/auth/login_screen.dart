@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/localization/app_translations.dart';
+import '../../core/supabase/supabase_config.dart';
 import '../../state/app_state_provider.dart';
 import '../../shared/widgets/brand_logo.dart';
 import '../patient/patient_shell.dart';
@@ -16,10 +17,47 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   String _selectedRole = 'patient';
+  bool _isLoading = false;
 
-  void _handleLogin() {
+  Future<void> _handleLogin() async {
+    setState(() => _isLoading = true);
     final state = AppStateProvider.of(context);
-    state.setRole(_selectedRole);
+
+    final email = _selectedRole == 'patient'
+        ? 'patient.demo@meetdoc.com.bd'
+        : _selectedRole == 'doctor'
+            ? 'doctor.demo@meetdoc.com.bd'
+            : 'admin.demo@meetdoc.com.bd';
+    const password = 'Demo@MeetDoc2026!';
+
+    if (SupabaseConfig.isConfigured) {
+      try {
+        final res = await SupabaseConfig.client.auth.signInWithPassword(
+          email: email,
+          password: password,
+        );
+        if (res.user != null) {
+          final profile = await SupabaseConfig.client
+              .from('profiles')
+              .select('role')
+              .eq('id', res.user!.id)
+              .maybeSingle();
+
+          final role = (profile?['role'] as String?) ?? _selectedRole;
+          state.setRole(role);
+        } else {
+          state.setRole(_selectedRole);
+        }
+      } catch (e) {
+        debugPrint('[Supabase Auth] Notice: $e. Falling back to demo session.');
+        state.setRole(_selectedRole);
+      }
+    } else {
+      state.setRole(_selectedRole);
+    }
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
 
     Widget target;
     if (_selectedRole == 'patient') {

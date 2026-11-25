@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
 import '../data/mock_data.dart';
 import '../utils/schedule_utils.dart';
+import '../core/supabase/supabase_config.dart';
 
 class AppState extends ChangeNotifier {
   String _currentRole = 'patient'; // 'patient' | 'doctor' | 'admin'
   String _language = 'en'; // 'en' | 'bn'
   ThemeMode _themeMode = ThemeMode.light;
+
+  RealtimeChannel? _aptChannel;
+  RealtimeChannel? _notifChannel;
 
   // Demo Clock for 10-minute Join Call testing
   // Default simulated clock matches the first upcoming appointment (Tomorrow 10:00 AM)
@@ -29,6 +34,113 @@ class AppState extends ChangeNotifier {
 
   AppState() {
     _initData();
+    _initSupabase();
+  }
+
+  void _initSupabase() {
+    if (!SupabaseConfig.isConfigured) return;
+
+    _fetchSupabaseAppointments();
+
+    try {
+      _aptChannel = SupabaseConfig.client
+          .channel('public:appointments')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'appointments',
+            callback: (payload) {
+              _fetchSupabaseAppointments();
+            },
+          )
+          .subscribe();
+
+      _notifChannel = SupabaseConfig.client
+          .channel('public:notifications')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'notifications',
+            callback: (payload) {
+              final newRow = payload.newRecord;
+              if (newRow.isNotEmpty) {
+                final notif = NotificationItem(
+                  id: newRow['id']?.toString() ?? 'notif-${DateTime.now().millisecondsSinceEpoch}',
+                  recipientRole: newRow['recipient_role']?.toString() ?? 'patient',
+                  recipientId: newRow['recipient_id']?.toString() ?? '',
+                  title: newRow['title']?.toString() ?? 'Notification',
+                  titleBn: newRow['title_bn']?.toString() ?? 'বিজ্ঞপ্তি',
+                  message: newRow['message']?.toString() ?? '',
+                  messageBn: newRow['message_bn']?.toString() ?? '',
+                  timestamp: 'Just now',
+                  category: newRow['category']?.toString() ?? 'appointment',
+                );
+                _notifications.insert(0, notif);
+                notifyListeners();
+              }
+            },
+          )
+          .subscribe();
+    } catch (e) {
+      debugPrint('[Supabase Realtime] Setup notice: $e');
+    }
+  }
+
+  Future<void> _fetchSupabaseAppointments() async {
+    if (!SupabaseConfig.isConfigured) return;
+    try {
+      final data = await SupabaseConfig.client
+          .from('appointments')
+          .select('*, patients(custom_id, profiles(full_name, full_name_bn, phone)), doctors(custom_id, specialty, specialty_bn, profiles(full_name, full_name_bn))')
+          .order('appointment_date', ascending: false);
+
+      if (data.isNotEmpty) {
+        final List<Appointment> loaded = [];
+        for (final row in data) {
+          final pat = row['patients'] as Map<String, dynamic>?;
+          final patProf = pat?['profiles'] as Map<String, dynamic>?;
+          final doc = row['doctors'] as Map<String, dynamic>?;
+          final docProf = doc?['profiles'] as Map<String, dynamic>?;
+
+          loaded.add(Appointment(
+            id: row['custom_id']?.toString() ?? row['id'].toString(),
+            patientId: pat?['custom_id']?.toString() ?? row['patient_id'].toString(),
+            patientName: patProf?['full_name']?.toString() ?? 'Patient',
+            patientNameBn: patProf?['full_name_bn']?.toString() ?? 'রোগী',
+            patientPhone: patProf?['phone']?.toString() ?? '',
+            doctorId: doc?['custom_id']?.toString() ?? row['doctor_id'].toString(),
+            doctorName: docProf?['full_name']?.toString() ?? 'Doctor',
+            doctorNameBn: docProf?['full_name_bn']?.toString() ?? 'ডাক্তার',
+            doctorSpecialty: doc?['specialty']?.toString() ?? '',
+            doctorSpecialtyBn: doc?['specialty_bn']?.toString() ?? '',
+            date: row['appointment_date']?.toString() ?? '',
+            time: (row['start_time']?.toString() ?? '10:00').substring(0, 5),
+            durationMinutes: (row['duration_minutes'] as int?) ?? 20,
+            consultationFee: (row['consultation_fee'] as int?) ?? 800,
+            doctorShare: (row['doctor_share'] as int?) ?? 600,
+            platformFee: (row['platform_fee'] as int?) ?? 200,
+            reschedulingFee: row['rescheduling_fee'] as int?,
+            status: row['status']?.toString() ?? 'UPCOMING',
+            paymentStatus: row['payment_status']?.toString() ?? 'PAID',
+            reasonForVisit: row['reason_for_visit']?.toString() ?? '',
+            symptoms: (row['symptoms'] as List?)?.map((e) => e.toString()).toList() ?? [],
+            meetingRoomId: row['meeting_room_id']?.toString() ?? 'meetdoc-room',
+            createdAt: row['created_at']?.toString() ?? '',
+          ));
+        }
+        _appointments = loaded;
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[Supabase Sync] Fetch error: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_aptChannel != null) SupabaseConfig.client.removeChannel(_aptChannel!);
+    if (_notifChannel != null) SupabaseConfig.client.removeChannel(_notifChannel!);
+    super.dispose();
   }
 
   void _initData() {
@@ -196,7 +308,7 @@ class AppState extends ChangeNotifier {
       doctorSpecialtyBn: doctor.specialtyBn,
       date: date,
       time: time,
-      durationMinutes: 30,
+      durationMinutes: 20,
       consultationFee: fee,
       doctorShare: doctorShare,
       platformFee: platformFee,
@@ -253,6 +365,22 @@ class AppState extends ChangeNotifier {
     _notifications.insert(0, patientNotif);
     _notifications.insert(0, doctorNotif);
     notifyListeners();
+
+    if (SupabaseConfig.isConfigured) {
+      SupabaseConfig.client.rpc('book_appointment_slot', params: {
+        'p_doctor_id': doctor.id,
+        'p_date': date,
+        'p_start_time': time.length == 5 ? '$time:00' : time,
+        'p_reason': reasonForVisit,
+        'p_symptoms': <String>[],
+        'p_payment_method': paymentMethod,
+      }).then((res) {
+        debugPrint('[Supabase Mobile] Appointment booked via RPC: $res');
+      }).catchError((err) {
+        debugPrint('[Supabase Mobile] Remote booking notice: $err');
+      });
+    }
+
     return true;
   }
 
@@ -302,6 +430,17 @@ class AppState extends ChangeNotifier {
     _transactions.insert(0, reschedTxn);
     _notifications.insert(0, notif);
     notifyListeners();
+
+    if (SupabaseConfig.isConfigured) {
+      SupabaseConfig.client.rpc('reschedule_appointment', params: {
+        'p_appointment_id': appointmentId,
+        'p_new_date': newDate,
+        'p_new_start_time': newTime.length == 5 ? '$newTime:00' : newTime,
+      }).catchError((err) {
+        debugPrint('[Supabase Mobile] Reschedule RPC notice: $err');
+      });
+    }
+
     return true;
   }
 
@@ -355,6 +494,16 @@ class AppState extends ChangeNotifier {
 
     _notifications.insert(0, notif);
     notifyListeners();
+
+    if (SupabaseConfig.isConfigured) {
+      SupabaseConfig.client.rpc('cancel_appointment_patient', params: {
+        'p_appointment_id': appointmentId,
+        'p_reason': reason,
+      }).catchError((err) {
+        debugPrint('[Supabase Mobile] Cancel RPC notice: $err');
+      });
+    }
+
     return true;
   }
 
@@ -398,6 +547,16 @@ class AppState extends ChangeNotifier {
       _notifications.insert(0, notif);
     }
     notifyListeners();
+
+    if (SupabaseConfig.isConfigured) {
+      SupabaseConfig.client.rpc('doctor_delay_appointments', params: {
+        'p_appointment_ids': appointmentIds,
+        'p_delay_minutes': delayMinutes,
+        'p_reason': reason,
+      }).catchError((err) {
+        debugPrint('[Supabase Mobile] Delay RPC notice: $err');
+      });
+    }
   }
 
   // 5. Complete Consultation & Save Clinical SOAP Notes
@@ -462,8 +621,31 @@ class AppState extends ChangeNotifier {
       );
       _notifications.insert(0, notif);
       notifyListeners();
+
+      if (SupabaseConfig.isConfigured) {
+        SupabaseConfig.client.rpc('complete_consultation', params: {
+          'p_appointment_id': appointmentId,
+          'p_clinical_notes': notes,
+          'p_diagnosis': prescription.diagnosis,
+          'p_advice': prescription.advice,
+          'p_follow_up_date': prescription.followUpDate,
+          'p_prescription_data': {
+            'medicines': prescription.medicines
+                .map((m) => {
+                      'name': m.name,
+                      'dosage': m.dosage,
+                      'frequency': m.frequency,
+                      'instructions': m.instructions,
+                    })
+                .toList(),
+          },
+        }).catchError((err) {
+          debugPrint('[Supabase Mobile] Complete Consultation RPC notice: $err');
+        });
+      }
     }
   }
+  
 
   // 6. Schedule & Blackout Management
   void updateDoctorSchedule(String doctorId, List<DoctorScheduleDay> schedule) {
@@ -509,6 +691,23 @@ class AppState extends ChangeNotifier {
     _doctors.add(doctor);
     _doctorSchedules[doctor.id] = defaultSchedule;
     notifyListeners();
+
+    if (SupabaseConfig.isConfigured) {
+      SupabaseConfig.client.rpc('admin_create_doctor', params: {
+        'p_email': doctor.email,
+        'p_password': 'ChangeMe123!',
+        'p_full_name': doctor.name,
+        'p_full_name_bn': doctor.nameBn,
+        'p_specialty_id': 'spec-gen',
+        'p_bmdc_number': doctor.bmdcRegNumber,
+        'p_consultation_fee': doctor.consultationFee,
+        'p_qualifications': doctor.degrees,
+        'p_experience_years': doctor.experienceYears,
+        'p_phone': doctor.phone,
+      }).catchError((err) {
+        debugPrint('[Supabase Mobile] Admin create doctor RPC notice: $err');
+      });
+    }
   }
 
   void updateDoctor(Doctor doctor) {

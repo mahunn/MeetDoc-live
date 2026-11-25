@@ -26,6 +26,7 @@ import {
   INITIAL_AUDIT_SESSIONS,
   INITIAL_MEDICAL_RECORDS,
 } from '../data/mockInitialData'
+import { supabase, isSupabaseConfigured } from '../lib/supabase'
 
 interface AppContextType {
   // Role & active identity
@@ -233,6 +234,150 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.setItem(STORAGE_KEYS.DISPUTES, JSON.stringify(disputes))
   }, [disputes])
 
+  // Realtime Supabase Data Synchronization
+  useEffect(() => {
+    if (!isSupabaseConfigured) return
+
+    let isMounted = true
+
+    const loadData = async () => {
+      try {
+        // Fetch verified doctors
+        const { data: dbDoctors } = await supabase
+          .from('doctors')
+          .select('*, profiles(full_name, full_name_bn, email, phone)')
+          .eq('status', 'active')
+
+        if (isMounted && dbDoctors && dbDoctors.length > 0) {
+          const mappedDocs: Doctor[] = dbDoctors.map((d: any) => ({
+            id: d.custom_id || d.id,
+            name: d.profiles?.full_name || 'Dr. Specialist',
+            nameBn: d.profiles?.full_name_bn || d.profiles?.full_name || 'ডা. বিশেষজ্ঞ',
+            degrees: d.degrees,
+            specialty: d.specialty,
+            specialtyBn: d.specialty_bn || d.specialty,
+            experienceYears: d.experience_years,
+            affiliation: d.affiliation,
+            affiliationBn: d.affiliation_bn || d.affiliation,
+            rating: Number(d.rating) || 5.0,
+            reviewCount: d.review_count || 0,
+            languages: d.languages || ['English', 'Bengali'],
+            languagesBn: d.languages_bn || ['ইংরেজি', 'বাংলা'],
+            consultationFee: d.consultation_fee,
+            currency: d.currency || '৳',
+            nextAvailable: 'Tomorrow, 10:00 AM',
+            nextAvailableBn: 'আগামীকাল, সকাল ১০:০০',
+            isOnline: d.is_online,
+            gender: d.gender,
+            isVerified: d.is_verified,
+            status: d.status,
+            bmdcRegNumber: d.bmdc_reg_number,
+            email: d.profiles?.email,
+            phone: d.profiles?.phone,
+            about: d.about || '',
+            aboutBn: d.about_bn || d.about || '',
+          }))
+          setDoctors(mappedDocs)
+        }
+
+        // Fetch appointments
+        const { data: dbApts } = await supabase
+          .from('appointments')
+          .select(`
+            *,
+            patients(custom_id, profiles(full_name, full_name_bn, phone)),
+            doctors(custom_id, specialty, specialty_bn, profiles(full_name, full_name_bn))
+          `)
+          .order('appointment_date', { ascending: false })
+
+        if (isMounted && dbApts && dbApts.length > 0) {
+          const mappedApts: Appointment[] = dbApts.map((a: any) => ({
+            id: a.custom_id || a.id,
+            patientId: a.patients?.custom_id || a.patient_id,
+            patientName: a.patients?.profiles?.full_name || 'Patient',
+            patientNameBn: a.patients?.profiles?.full_name_bn || 'রোগী',
+            patientPhone: a.patients?.profiles?.phone || '',
+            doctorId: a.doctors?.custom_id || a.doctor_id,
+            doctorName: a.doctors?.profiles?.full_name || 'Doctor',
+            doctorNameBn: a.doctors?.profiles?.full_name_bn || 'ডাক্তার',
+            doctorSpecialty: a.doctors?.specialty || '',
+            doctorSpecialtyBn: a.doctors?.specialty_bn || a.doctors?.specialty || '',
+            date: a.appointment_date,
+            time: a.start_time?.substring(0, 5) || '10:00',
+            durationMinutes: a.duration_minutes || 20,
+            consultationFee: a.consultation_fee,
+            doctorShare: a.doctor_share,
+            platformFee: a.platform_fee,
+            reschedulingFee: a.rescheduling_fee,
+            status: a.status,
+            paymentStatus: a.payment_status,
+            reasonForVisit: a.reason_for_visit,
+            symptoms: a.symptoms || [],
+            notes: a.clinical_notes,
+            prescription: a.prescription,
+            meetingRoomId: a.meeting_room_id,
+            isDelayed: a.is_delayed,
+            delayMinutes: a.delay_minutes,
+            delayReason: a.delay_reason,
+            cancellationReason: a.cancellation_reason,
+            createdAt: a.created_at,
+          }))
+          setAppointments(mappedApts)
+        }
+      } catch (err) {
+        console.warn('Initial Supabase fetch fallback to local cache:', err)
+      }
+    }
+
+    loadData()
+
+    // Realtime channel for appointments sync between Web and Mobile
+    const aptChannel = supabase
+      .channel('realtime:appointments')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'appointments' },
+        () => {
+          loadData()
+        }
+      )
+      .subscribe()
+
+    // Realtime channel for notifications
+    const notifChannel = supabase
+      .channel('realtime:notifications')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'notifications' },
+        (payload) => {
+          const newNotif = payload.new as any
+          setNotifications((prev) => [
+            {
+              id: newNotif.id,
+              recipientRole: newNotif.recipient_role,
+              recipientId: newNotif.recipient_id,
+              title: newNotif.title,
+              titleBn: newNotif.title_bn,
+              message: newNotif.message,
+              messageBn: newNotif.message_bn,
+              timestamp: 'Just now',
+              read: newNotif.read,
+              category: newNotif.category,
+              link: newNotif.link,
+            },
+            ...prev,
+          ])
+        }
+      )
+      .subscribe()
+
+    return () => {
+      isMounted = false
+      supabase.removeChannel(aptChannel)
+      supabase.removeChannel(notifChannel)
+    }
+  }, [])
+
   const setCurrentRole = (role: Role) => {
     setCurrentRoleState(role)
     localStorage.setItem(STORAGE_KEYS.ROLE, role)
@@ -304,7 +449,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       doctorSpecialtyBn: doc.specialtyBn,
       date,
       time,
-      durationMinutes: 30,
+      durationMinutes: 20,
       consultationFee: fee,
       doctorShare,
       platformFee,
@@ -362,6 +507,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAppointments((prev) => [newAppointment, ...prev])
     setTransactions((prev) => [newTransaction, ...prev])
     setNotifications((prev) => [patNotif, docNotif, ...prev])
+
+    // Background Remote Sync to Supabase
+    if (isSupabaseConfigured) {
+      supabase
+        .rpc('book_appointment_slot', {
+          p_doctor_id: doc.id,
+          p_date: date,
+          p_start_time: time.length === 5 ? `${time}:00` : time,
+          p_reason: reason || 'Telemedicine health consultation',
+          p_symptoms: symptoms,
+          p_payment_method: paymentMethod,
+        })
+        .then(({ data, error }) => {
+          if (error) console.warn('Supabase remote booking notice:', error.message)
+          else if (data?.custom_id) console.log('Appointment synchronized to Supabase:', data.custom_id)
+        })
+    }
 
     return { success: true, appointmentId: newAptId }
   }
@@ -450,6 +612,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTransactions((prev) => [feeTxn, ...prev])
     setNotifications((prev) => [notif, ...prev])
 
+    // Background Remote Sync to Supabase
+    if (isSupabaseConfigured) {
+      supabase
+        .rpc('reschedule_appointment', {
+          p_appointment_id: appointmentId,
+          p_new_date: newDate,
+          p_new_start_time: newTime.length === 5 ? `${newTime}:00` : newTime,
+        })
+        .then(({ error }) => {
+          if (error) console.warn('Supabase remote reschedule notice:', error.message)
+        })
+    }
+
     return { success: true }
   }
 
@@ -528,6 +703,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setNotifications((prev) => [notif, ...prev])
 
+    // Background Remote Sync to Supabase
+    if (isSupabaseConfigured) {
+      supabase
+        .rpc('cancel_appointment_patient', {
+          p_appointment_id: appointmentId,
+          p_reason: reason,
+        })
+        .then(({ error }) => {
+          if (error) console.warn('Supabase remote cancellation notice:', error.message)
+        })
+    }
+
     return { success: true, refundType }
   }
 
@@ -600,6 +787,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     })
 
     setNotifications((prev) => [...newNotifs, ...prev])
+
+    // Background Remote Sync to Supabase
+    if (isSupabaseConfigured) {
+      supabase
+        .rpc('doctor_delay_appointments', {
+          p_appointment_ids: appointmentIds,
+          p_delay_minutes: delayMinutes,
+          p_reason: reason,
+        })
+        .then(({ error }) => {
+          if (error) console.warn('Supabase remote delay notice:', error.message)
+        })
+    }
 
     return {
       success: true,
