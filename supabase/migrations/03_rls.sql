@@ -27,8 +27,15 @@ DROP POLICY IF EXISTS "profiles_select_policy" ON public.profiles;
 CREATE POLICY "profiles_select_policy" ON public.profiles
   FOR SELECT USING (
     id = auth.uid()
-    OR role = 'doctor'
     OR public.is_admin()
+    OR (auth.role() = 'authenticated' AND role = 'doctor')
+    OR EXISTS (
+      SELECT 1 FROM public.patients p
+      JOIN public.appointments a ON a.patient_id = p.id
+      JOIN public.doctors d ON d.id = a.doctor_id
+      WHERE p.user_id = profiles.id
+        AND d.user_id = auth.uid()
+    )
   );
 
 DROP POLICY IF EXISTS "profiles_update_policy" ON public.profiles;
@@ -224,7 +231,14 @@ DROP POLICY IF EXISTS "medical_records_patient_insert_policy" ON public.medical_
 CREATE POLICY "medical_records_patient_insert_policy" ON public.medical_records
   FOR INSERT WITH CHECK (
     EXISTS (SELECT 1 FROM public.patients p WHERE p.id = medical_records.patient_id AND p.user_id = auth.uid())
-    OR EXISTS (SELECT 1 FROM public.doctors d WHERE d.id = medical_records.doctor_id AND d.user_id = auth.uid())
+    OR EXISTS (
+      SELECT 1 FROM public.appointments a
+      JOIN public.doctors d ON d.id = a.doctor_id
+      WHERE a.patient_id = medical_records.patient_id
+        AND d.id = medical_records.doctor_id
+        AND d.user_id = auth.uid()
+        AND a.status IN ('UPCOMING', 'IN_PROGRESS', 'COMPLETED')
+    )
   );
 
 DROP POLICY IF EXISTS "medical_records_patient_update_policy" ON public.medical_records;

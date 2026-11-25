@@ -1,20 +1,25 @@
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://meetdoc1-placeholder.supabase.co'
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'placeholder-anon-key'
+const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || ''
+const rawAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || ''
+
+const supabaseUrl = rawUrl || 'https://meetdoc1-placeholder.supabase.co'
+const supabaseAnonKey = rawAnonKey || 'placeholder-anon-key'
 
 /**
  * Checks whether Supabase has been configured with real project credentials.
  */
 export const isSupabaseConfigured =
-  Boolean(import.meta.env.VITE_SUPABASE_URL) &&
-  Boolean(import.meta.env.VITE_SUPABASE_ANON_KEY) &&
-  !import.meta.env.VITE_SUPABASE_URL.includes('your-project-id') &&
-  !import.meta.env.VITE_SUPABASE_URL.includes('placeholder')
+  Boolean(rawUrl) &&
+  Boolean(rawAnonKey) &&
+  !rawUrl.includes('your-project') &&
+  !rawUrl.includes('placeholder') &&
+  !rawAnonKey.includes('your-anon') &&
+  !rawAnonKey.includes('placeholder')
 
 /**
  * Central Supabase Client for React Web Application.
- * Communicates with the single meetdoc1 backend using PostgreSQL RLS policies.
+ * Uses ONLY the public anon key; Row Level Security enforces all authorization.
  */
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
@@ -30,8 +35,33 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 })
 
 /**
- * Feature flag for 1-click Demo Accounts during testing.
- * Can be disabled by setting VITE_ENABLE_DEMO_LOGIN=false in .env before production.
+ * Standard MeetDoc clinic timezone (Asia/Dhaka, UTC+6) used across Web, Mobile, and PostgreSQL.
  */
-export const isDemoLoginEnabled = import.meta.env.VITE_ENABLE_DEMO_LOGIN !== 'false'
+export const CLINIC_TIMEZONE = 'Asia/Dhaka'
 
+/**
+ * Returns today's date as YYYY-MM-DD in Asia/Dhaka timezone so Web, Mobile, and SQL agree.
+ */
+export function getClinicDateIso(offsetDays = 0): string {
+  const now = new Date()
+  const target = new Date(now.getTime() + offsetDays * 24 * 60 * 60 * 1000)
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: CLINIC_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(target)
+  const y = parts.find((p) => p.type === 'year')?.value ?? '2026'
+  const m = parts.find((p) => p.type === 'month')?.value ?? '01'
+  const d = parts.find((p) => p.type === 'day')?.value ?? '01'
+  return `${y}-${m}-${d}`
+}
+
+/**
+ * Returns the English weekday name (Monday..Sunday) for a YYYY-MM-DD date string.
+ */
+export function getWeekdayName(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  const utcDate = new Date(Date.UTC(y, (m || 1) - 1, d || 1, 12, 0, 0))
+  return utcDate.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })
+}
