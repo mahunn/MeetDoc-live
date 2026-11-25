@@ -553,7 +553,7 @@ BEGIN
   );
 
   -- Fetch Doctor details for notification
-  SELECT d.*, pr.full_name, pr.full_name_bn, pr.user_id as doctor_user_id
+  SELECT d.*, pr.full_name, COALESCE(pr.full_name_bn, pr.full_name) as full_name_bn, d.user_id as doctor_user_id
   INTO v_doctor
   FROM public.doctors d
   JOIN public.profiles pr ON pr.id = d.user_id
@@ -698,7 +698,7 @@ BEGIN
   END IF;
 
   -- Notify Doctor
-  SELECT pr.user_id as doctor_user_id, pr.full_name
+  SELECT d.user_id as doctor_user_id, pr.full_name
   INTO v_doctor
   FROM public.doctors d
   JOIN public.profiles pr ON pr.id = d.user_id
@@ -1212,7 +1212,7 @@ BEGIN
     WHEN others THEN NULL;
   END;
 
-  -- Create Profile with doctor role
+  -- Create Profile with doctor role (idempotent with on_auth_user_created trigger)
   INSERT INTO public.profiles (
     id,
     full_name,
@@ -1227,7 +1227,13 @@ BEGIN
     p_email,
     'doctor',
     'active'
-  );
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    full_name = EXCLUDED.full_name,
+    full_name_bn = EXCLUDED.full_name_bn,
+    email = EXCLUDED.email,
+    role = 'doctor',
+    account_status = 'active';
 
   v_custom_doc_id := 'doc-' || floor(100 + random() * 900)::text;
 
