@@ -151,7 +151,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   )
   const [schedule, setSchedule] = useState<DoctorScheduleDay[]>(() => {
     const raw = loadStorage(STORAGE_KEYS.SCHEDULE, INITIAL_SCHEDULE)
-    return raw.map((day: any) => {
+    return raw.map((day: DoctorScheduleDay) => {
       if (Array.isArray(day.intervals) && day.intervals.length > 0) {
         return day as DoctorScheduleDay
       }
