@@ -39,9 +39,14 @@ class SupabaseConfig {
         !paymentGatewayUrl.contains('placeholder');
   }
 
-  /// Consistent Asia/Dhaka (UTC+6) date formatter matching Web & PostgreSQL.
+  /// Consistent Asia/Dhaka (UTC+6) wall-clock represented as a UTC-tagged DateTime.
+  static DateTime toClinicWallClock(DateTime instant) {
+    return instant.toUtc().add(const Duration(hours: 6));
+  }
+
+  /// Current Asia/Dhaka (UTC+6) wall-clock represented as a UTC-tagged DateTime.
   static DateTime clinicNow() {
-    return DateTime.now().toUtc().add(const Duration(hours: 6));
+    return toClinicWallClock(DateTime.now());
   }
 
   static String clinicDateIso([int offsetDays = 0]) {
@@ -62,9 +67,7 @@ class SupabaseConfig {
         authOptions: const FlutterAuthClientOptions(
           authFlowType: AuthFlowType.pkce,
         ),
-        realtimeClientOptions: const RealtimeClientOptions(
-          eventsPerSecond: 10,
-        ),
+        realtimeClientOptions: const RealtimeClientOptions(eventsPerSecond: 10),
       );
       _initialized = true;
       debugPrint('[Supabase Mobile] Initialized. Configured: $isConfigured');
