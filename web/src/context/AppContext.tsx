@@ -114,6 +114,7 @@ interface AppContextType {
 
   // Auth Actions
   signIn: (email: string, password: string) => Promise<{ success: boolean; role?: Role; error?: string }>
+  signInWithGoogle: (redirectPath?: string | null) => Promise<{ success: boolean; error?: string }>
   signUpPatient: (params: {
     email: string
     password: string
@@ -396,11 +397,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null)
   const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured)
   const [dataLoading, setDataLoading] = useState<boolean>(false)
-  const [dataError, setDataError] = useState<string | null>(
-    isSupabaseConfigured
-      ? null
-      : 'Supabase is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in web/.env.'
-  )
+  const [dataError, setDataError] = useState<string | null>(null)
 
   const [specialties, setSpecialties] = useState<SpecialtyItem[]>([])
   const [doctors, setDoctors] = useState<Doctor[]>([])
@@ -460,9 +457,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const loadAllData = useCallback(
     async (activeProfile: AuthUserProfile | null) => {
       if (!isSupabaseConfigured) {
-        setDataError(
-          'Supabase is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in web/.env.'
-        )
+        setDataError(null)
         return
       }
 
@@ -939,6 +934,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     await loadAllData(profile)
     return { success: true, role: profile.role }
+  }
+
+  const signInWithGoogle = async (
+    redirectPath?: string | null
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!isSupabaseConfigured) {
+      return {
+        success: false,
+        error: 'Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to web/.env.',
+      }
+    }
+
+    const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim().replace(/\/+$/, '') || ''
+    const rawKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || ''
+    if (rawUrl && rawKey && typeof fetch === 'function') {
+      try {
+        const res = await fetch(`${rawUrl}/auth/v1/settings`, {
+          headers: { apikey: rawKey },
+        })
+        if (res.ok) {
+          const settings = (await res.json()) as { external?: { google?: boolean } }
+          if (settings?.external?.google === false) {
+            return {
+              success: false,
+              error:
+                'Google sign-in is not enabled on this Supabase project yet. Enable Google under Authentication -> Sign In / Providers in Supabase Dashboard, or sign in with email & password.',
+            }
+          }
+        }
+      } catch {
+        // Proceed to standard OAuth redirect if settings probe is unreachable
+      }
+    }
+
+    const safeTarget =
+      redirectPath && redirectPath.startsWith('/')
+        ? `/login?redirect=${encodeURIComponent(redirectPath)}`
+        : '/login'
+    const redirectTo = `${window.location.origin}${safeTarget}`
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo },
+    })
+    if (error) {
+      return { success: false, error: error.message }
+    }
+    return { success: true }
   }
 
   const signUpPatient = async (params: {
@@ -1638,6 +1680,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         currentPatient,
         currentDoctor,
         signIn,
+        signInWithGoogle,
         signUpPatient,
         signOut,
         refreshAllData,

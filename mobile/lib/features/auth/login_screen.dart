@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../core/theme/app_theme.dart';
-import '../../core/localization/app_translations.dart';
-import '../../core/supabase/supabase_config.dart';
+import '../../state/app_state.dart';
 import '../../state/app_state_provider.dart';
 import '../../shared/widgets/brand_logo.dart';
 import '../patient/patient_shell.dart';
@@ -18,9 +18,13 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   bool _isRegisterMode = false;
   bool _isLoading = false;
+  bool _isGoogleLoading = false;
   bool _obscurePassword = true;
+  bool _wasAuthenticated = false;
+  bool _hasRedirected = false;
   String? _errorText;
   String? _statusText;
+  AppState? _appState;
 
   final _fullNameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -28,7 +32,32 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextState = AppStateProvider.of(context);
+    if (_appState != nextState) {
+      _appState?.removeListener(_onAppStateChanged);
+      _appState = nextState;
+      _wasAuthenticated = nextState.isAuthenticated;
+      nextState.addListener(_onAppStateChanged);
+    }
+  }
+
+  void _onAppStateChanged() {
+    if (!mounted || _hasRedirected) return;
+    final state = _appState;
+    if (state == null) return;
+    if (!_wasAuthenticated && state.isAuthenticated) {
+      _wasAuthenticated = true;
+      _navigateByRole(state.currentRole);
+    } else {
+      _wasAuthenticated = state.isAuthenticated;
+    }
+  }
+
+  @override
   void dispose() {
+    _appState?.removeListener(_onAppStateChanged);
     _fullNameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -37,6 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _navigateByRole(String role) {
+    _hasRedirected = true;
     Widget target;
     if (role == 'doctor') {
       target = const DoctorShell();
@@ -124,175 +154,546 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _handleGoogleSignIn() async {
+    final state = AppStateProvider.of(context);
+    setState(() {
+      _errorText = null;
+      _statusText = null;
+      _isGoogleLoading = true;
+    });
+
+    final res = await state.signInWithGoogle();
+    if (!mounted) return;
+    setState(() => _isGoogleLoading = false);
+
+    if (!res.success) {
+      setState(() => _errorText = res.error ?? 'Google sign-in failed.');
+      return;
+    }
+
+    if (res.message == 'oauth_launched') {
+      setState(() {
+        _statusText = state.language == 'bn'
+            ? 'গুগল লগইন সম্পূর্ণ করতে ব্রাউজার খুলছে...'
+            : 'Complete Google sign-in in the browser window to continue.';
+      });
+    }
+  }
+
+  InputDecoration _pillDecoration({
+    required String hint,
+    required IconData icon,
+    required bool isDark,
+    Widget? suffix,
+  }) {
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final fillColor = isDark ? AppColors.darkCardAlt : AppColors.lightBg;
+    final focusColor = isDark ? AppColors.primaryLight : AppColors.primary;
+    final hintColor = isDark
+        ? AppColors.darkTextMuted
+        : AppColors.lightTextMuted;
+
+    final baseBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(999),
+      borderSide: BorderSide(color: borderColor, width: 1.2),
+    );
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(color: hintColor, fontSize: 14),
+      prefixIcon: Icon(icon, size: 19, color: hintColor),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: fillColor,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      border: baseBorder,
+      enabledBorder: baseBorder,
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(999),
+        borderSide: BorderSide(color: focusColor, width: 1.6),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppStateProvider.of(context);
     final lang = state.language;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final titleColor = isDark
+        ? AppColors.darkTextTitle
+        : AppColors.lightTextTitle;
+    final mutedColor = isDark
+        ? AppColors.darkTextMuted
+        : AppColors.lightTextMuted;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final primaryColor = isDark ? AppColors.primaryLight : AppColors.primary;
+    final primaryDisabled =
+        _isLoading || _isGoogleLoading || !state.isAuthConfigured;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const BrandLogo(size: 28),
-        actions: [
-          IconButton(
-            icon: Text(
-              lang == 'bn' ? 'ENG' : 'বাং',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+      backgroundColor: sheetBg,
+      body: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 290,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0, -1.1),
+                  radius: 1.25,
+                  colors: isDark
+                      ? [
+                          const Color(0x385E9D0C),
+                          const Color(0x47212C61),
+                          sheetBg,
+                        ]
+                      : [
+                          const Color(0x2E5E9D0C),
+                          const Color(0x1F212C61),
+                          sheetBg,
+                        ],
+                  stops: const [0.0, 0.42, 1.0],
+                ),
+              ),
             ),
-            onPressed: () => state.toggleLanguage(),
           ),
-          IconButton(
-            icon: Icon(
-              state.themeMode == ThemeMode.light
-                  ? Icons.dark_mode_outlined
-                  : Icons.light_mode_outlined,
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                // Seamless Top Brand Header
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                  child: Row(
+                    children: [
+                      if (Navigator.canPop(context))
+                        IconButton(
+                          tooltip: 'Back',
+                          icon: Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            size: 18,
+                            color: titleColor,
+                          ),
+                          onPressed: () => Navigator.maybePop(context),
+                        )
+                      else
+                        const SizedBox(width: 48),
+                      const Expanded(child: Center(child: BrandLogo(size: 30))),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Switch Language',
+                            icon: Text(
+                              lang == 'bn' ? 'ENG' : 'বাং',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                                color: titleColor,
+                              ),
+                            ),
+                            onPressed: () => state.toggleLanguage(),
+                          ),
+                          IconButton(
+                            tooltip: 'Toggle Theme',
+                            icon: Icon(
+                              state.themeMode == ThemeMode.light
+                                  ? Icons.dark_mode_outlined
+                                  : Icons.light_mode_outlined,
+                              size: 19,
+                              color: titleColor,
+                            ),
+                            onPressed: () => state.toggleTheme(),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Borderless Form Area on MeetDoc Surface
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Mixed-weight editorial heading
+                        if (lang == 'bn')
+                          Text(
+                            _isRegisterMode
+                                ? 'নতুন অ্যাকাউন্ট'
+                                : 'মিটডক-এ স্বাগতম',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 23,
+                              fontWeight: FontWeight.w700,
+                              color: titleColor,
+                              letterSpacing: -0.4,
+                            ),
+                          )
+                        else
+                          RichText(
+                            textAlign: TextAlign.center,
+                            text: TextSpan(
+                              style: const TextStyle(
+                                fontSize: 24,
+                                letterSpacing: -0.5,
+                              ),
+                              children: _isRegisterMode
+                                  ? [
+                                      TextSpan(
+                                        text: 'Create your ',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w400,
+                                          color: mutedColor,
+                                        ),
+                                      ),
+                                      TextSpan(
+                                        text: 'account',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: titleColor,
+                                        ),
+                                      ),
+                                    ]
+                                  : [
+                                      TextSpan(
+                                        text: 'Welcome ',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w400,
+                                          color: mutedColor,
+                                        ),
+                                      ),
+                                      TextSpan(
+                                        text: 'back',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: titleColor,
+                                        ),
+                                      ),
+                                    ],
+                            ),
+                          ),
+                        const SizedBox(height: 18),
+
+                        if (_errorText != null)
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            margin: const EdgeInsets.only(bottom: 12),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFFF43F5E)
+                                        .withValues(alpha: 0.14)
+                                  : const Color(0xFFFFE4E6),
+                              border: Border.all(
+                                color: const Color(0xFFF43F5E),
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Text(
+                              _errorText!,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: isDark
+                                    ? const Color(0xFFFECDD3)
+                                    : const Color(0xFF9F1239),
+                              ),
+                            ),
+                          ),
+
+                        if (_statusText != null)
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            margin: const EdgeInsets.only(bottom: 12),
+                            decoration: BoxDecoration(
+                              color: primaryColor.withValues(alpha: 0.12),
+                              border: Border.all(
+                                color: primaryColor.withValues(alpha: 0.4),
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Text(
+                              _statusText!,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: primaryColor,
+                              ),
+                            ),
+                          ),
+
+                        if (_isRegisterMode) ...[
+                          TextField(
+                            controller: _fullNameController,
+                            style: TextStyle(color: titleColor, fontSize: 14),
+                            decoration: _pillDecoration(
+                              hint: 'Full name',
+                              icon: Icons.person_outline,
+                              isDark: isDark,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            style: TextStyle(color: titleColor, fontSize: 14),
+                            decoration: _pillDecoration(
+                              hint: 'Phone (optional)',
+                              icon: Icons.phone_outlined,
+                              isDark: isDark,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+
+                        TextField(
+                          controller: _emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          style: TextStyle(color: titleColor, fontSize: 14),
+                          decoration: _pillDecoration(
+                            hint: 'Email address',
+                            icon: Icons.email_outlined,
+                            isDark: isDark,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        TextField(
+                          controller: _passwordController,
+                          obscureText: _obscurePassword,
+                          style: TextStyle(color: titleColor, fontSize: 14),
+                          decoration: _pillDecoration(
+                            hint: 'Password',
+                            icon: Icons.lock_outline,
+                            isDark: isDark,
+                            suffix: IconButton(
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility
+                                    : Icons.visibility_off,
+                                size: 19,
+                                color: mutedColor,
+                              ),
+                              onPressed: () => setState(
+                                () => _obscurePassword = !_obscurePassword,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Luminous Teal-to-Sky Gradient Pill Primary CTA
+                        Container(
+                          height: 48,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            gradient: primaryDisabled
+                                ? LinearGradient(
+                                    colors: [
+                                      AppColors.primary.withValues(alpha: 0.45),
+                                      AppColors.primaryDark.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                    ],
+                                  )
+                                : const LinearGradient(
+                                    colors: [
+                                      Color(0xFF5E9D0C),
+                                      Color(0xFF417304),
+                                    ],
+                                  ),
+                            boxShadow: primaryDisabled
+                                ? null
+                                : [
+                                    BoxShadow(
+                                      color: const Color(0xFF497F06)
+                                          .withValues(alpha: 0.3),
+                                      blurRadius: 18,
+                                      offset: const Offset(0, 7),
+                                    ),
+                                  ],
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: primaryDisabled ? null : _handleSubmit,
+                              child: Center(
+                                child: _isLoading
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : Text(
+                                        _isRegisterMode
+                                            ? 'Create Account'
+                                            : 'Sign In',
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        Row(
+                          children: [
+                            Expanded(child: Divider(color: borderColor)),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              child: Text(
+                                lang == 'bn' ? 'অথবা' : 'OR',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.8,
+                                  color: mutedColor,
+                                ),
+                              ),
+                            ),
+                            Expanded(child: Divider(color: borderColor)),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Clean Neutral Pill Google OAuth Button
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: OutlinedButton.icon(
+                            onPressed: primaryDisabled
+                                ? null
+                                : _handleGoogleSignIn,
+                            icon: _isGoogleLoading
+                                ? SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: primaryColor,
+                                    ),
+                                  )
+                                : const _GoogleLogoMark(size: 18),
+                            label: Text(
+                              lang == 'bn'
+                                  ? 'গুগল দিয়ে চালিয়ে যান'
+                                  : 'Continue with Google',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: titleColor,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: isDark
+                                  ? AppColors.darkCardAlt
+                                  : Colors.white,
+                              side: BorderSide(color: borderColor, width: 1.2),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        Center(
+                          child: TextButton(
+                            onPressed: () {
+                              setState(() {
+                                _isRegisterMode = !_isRegisterMode;
+                                _errorText = null;
+                                _statusText = null;
+                              });
+                            },
+                            child: Text(
+                              _isRegisterMode
+                                  ? 'Have an account? Sign in'
+                                  : 'New here? Create account',
+                              style: TextStyle(
+                                color: primaryColor,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-            onPressed: () => state.toggleTheme(),
           ),
         ],
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _isRegisterMode
-                    ? (lang == 'bn' ? 'নতুন রোগী অ্যাকাউন্ট' : 'Create Patient Account')
-                    : AppTranslations.get('login', lang),
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _isRegisterMode
-                    ? 'Register with Supabase Auth. Doctor accounts are provisioned by administrators.'
-                    : 'Sign in with your Supabase credentials. Your role (Patient / Doctor / Admin) is resolved automatically.',
-                style: const TextStyle(fontSize: 13, color: AppColors.lightTextMuted),
-              ),
-              const SizedBox(height: 16),
-
-              if (!SupabaseConfig.isConfigured)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.withValues(alpha: 0.15),
-                    border: Border.all(color: Colors.amber),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Text(
-                    'Supabase credentials missing. Run with --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...',
-                    style: TextStyle(fontSize: 12, color: Colors.brown),
-                  ),
-                ),
-
-              if (_errorText != null)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.red.withValues(alpha: 0.1),
-                    border: Border.all(color: Colors.redAccent),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(_errorText!, style: const TextStyle(fontSize: 13, color: Colors.red)),
-                ),
-
-              if (_statusText != null)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.green.withValues(alpha: 0.1),
-                    border: Border.all(color: Colors.green),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(_statusText!, style: const TextStyle(fontSize: 13, color: Colors.green)),
-                ),
-
-              if (_isRegisterMode) ...[
-                TextField(
-                  controller: _fullNameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Full Name',
-                    prefixIcon: Icon(Icons.person_outline),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone Number (Optional)',
-                    prefixIcon: Icon(Icons.phone_outlined),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              TextField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Email Address',
-                  prefixIcon: Icon(Icons.email_outlined),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              TextField(
-                controller: _passwordController,
-                obscureText: _obscurePassword,
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  prefixIcon: const Icon(Icons.lock_outline),
-                  suffixIcon: IconButton(
-                    icon: Icon(_obscurePassword ? Icons.visibility : Icons.visibility_off),
-                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 22),
-
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: FilledButton(
-                  onPressed: (_isLoading || !SupabaseConfig.isConfigured) ? null : _handleSubmit,
-                  child: _isLoading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : Text(
-                          _isRegisterMode ? 'Create Patient Account' : 'Sign In',
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                        ),
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              Center(
-                child: TextButton(
-                  onPressed: () {
-                    setState(() {
-                      _isRegisterMode = !_isRegisterMode;
-                      _errorText = null;
-                      _statusText = null;
-                    });
-                  },
-                  child: Text(
-                    _isRegisterMode
-                        ? 'Already have an account? Sign In'
-                        : 'New patient? Create an account',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
+}
+
+class _GoogleLogoMark extends StatelessWidget {
+  final double size;
+
+  const _GoogleLogoMark({this.size = 18});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(size: Size.square(size), painter: _GoogleLogoPainter());
+  }
+}
+
+class _GoogleLogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final stroke = size.width * 0.2;
+    final rect = Rect.fromCircle(
+      center: center,
+      radius: (size.width - stroke) / 2,
+    );
+
+    Paint arcPaint(Color color) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+
+    // Top-right / right blue arc + horizontal bar
+    canvas.drawArc(rect, -0.2, 1.15, false, arcPaint(const Color(0xFF4285F4)));
+    // Bottom green arc
+    canvas.drawArc(rect, 0.95, 1.5, false, arcPaint(const Color(0xFF34A853)));
+    // Left yellow arc
+    canvas.drawArc(rect, 2.45, 1.35, false, arcPaint(const Color(0xFFFBBC05)));
+    // Top red arc
+    canvas.drawArc(rect, 3.8, 1.75, false, arcPaint(const Color(0xFFEA4335)));
+
+    // Blue horizontal crossbar of the "G"
+    final barPaint = Paint()
+      ..color = const Color(0xFF4285F4)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+    canvas.drawLine(
+      Offset(center.dx, center.dy),
+      Offset(size.width - stroke * 0.35, center.dy),
+      barPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

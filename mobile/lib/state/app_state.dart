@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -419,6 +419,45 @@ class AppState extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return ActionResult(success: true, message: _currentRole);
+    } on AuthException catch (e) {
+      _isLoading = false;
+      notifyListeners();
+      return ActionResult(success: false, error: e.message);
+    } catch (e) {
+      _isLoading = false;
+      notifyListeners();
+      return ActionResult(success: false, error: e.toString());
+    }
+  }
+
+  bool get isAuthConfigured => SupabaseConfig.isConfigured;
+
+  Future<ActionResult> signInWithGoogle() async {
+    if (!isAuthConfigured) {
+      return const ActionResult(
+        success: false,
+        error: 'Supabase credentials are not configured. Launch the app with SUPABASE_URL and SUPABASE_ANON_KEY.',
+      );
+    }
+
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final launched = await SupabaseConfig.client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : SupabaseConfig.oauthRedirectUri,
+        authScreenLaunchMode: LaunchMode.externalApplication,
+      );
+      _isLoading = false;
+      notifyListeners();
+      if (!launched) {
+        return const ActionResult(
+          success: false,
+          error: 'Could not launch Google sign-in browser window.',
+        );
+      }
+      return const ActionResult(success: true, message: 'oauth_launched');
     } on AuthException catch (e) {
       _isLoading = false;
       notifyListeners();
