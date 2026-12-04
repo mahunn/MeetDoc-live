@@ -3,7 +3,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -35,8 +35,6 @@ app.add_middleware(
 
 # In-memory session store: maps session_id -> MedicalSession
 sessions: Dict[str, MedicalSession] = {}
-
-router = APIRouter()
 
 
 class ChatRequest(BaseModel):
@@ -90,7 +88,8 @@ def check_emergency_text(text: str) -> bool:
     return any(k in lower for k in EMERGENCY_KEYWORDS)
 
 
-@router.get("/health")
+@app.get("/health")
+@app.get("/api/health")
 def health_check():
     """Health check endpoint for development, deployment, and status monitoring."""
     base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -122,7 +121,8 @@ def health_check():
     }
 
 
-@router.get("/specialties")
+@app.get("/specialties")
+@app.get("/api/specialties")
 def list_specialties():
     """Lists supported clinical specialties for doctor referral in MeetDoc."""
     return {
@@ -130,7 +130,8 @@ def list_specialties():
     }
 
 
-@router.post("/reset-session")
+@app.post("/reset-session")
+@app.post("/api/reset-session")
 def reset_session(request: Dict[str, str]):
     """Allows client to explicitly terminate or reset an existing session."""
     session_id = request.get("session_id")
@@ -140,7 +141,8 @@ def reset_session(request: Dict[str, str]):
     return {"status": "NOT_FOUND"}
 
 
-@router.post("/ask", response_model=ChatResponse)
+@app.post("/ask", response_model=ChatResponse)
+@app.post("/api/ask", response_model=ChatResponse)
 def ask_medical_question(request: ChatRequest):
     """
     Primary endpoint for patient medical queries.
@@ -283,10 +285,6 @@ def ask_medical_question(request: ChatRequest):
         is_emergency=is_emergency,
         candidate_diseases=candidates,
     )
-
-
-app.include_router(router)
-app.include_router(router, prefix="/api")
 
 
 if __name__ == "__main__":
