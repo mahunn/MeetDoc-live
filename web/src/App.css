@@ -343,31 +343,44 @@
 
 @media (max-width: 640px) {
   .hero-section {
-    padding: 0 0 28px 0;
+    padding: 0 0 40px 0;
   }
   .hero-media-stage {
-    height: 175px;
+    height: clamp(240px, 62vw, 300px);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 66%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 66%,
+      transparent 100%
+    );
+  }
+  .hero-media-img {
+    object-position: center 20%;
   }
   .hero-stage-container {
-    margin-top: -22px;
+    margin-top: 8px;
   }
   .hero-title {
-    font-size: 1.85rem;
-    margin-bottom: 8px;
+    font-size: 1.95rem;
+    margin-bottom: 10px;
   }
   .hero-subtitle {
-    font-size: 0.92rem;
-    margin-bottom: 16px;
+    font-size: 0.96rem;
+    margin: 0 0 20px 0;
   }
   .hero-dock-ctas {
-    gap: 8px;
-    margin-bottom: 14px;
+    gap: 10px;
+    margin-bottom: 18px;
   }
   .hero-dock-ctas .btn {
     width: auto;
-    min-height: 36px;
-    padding: 7px 14px;
-    font-size: 0.84rem;
+    min-height: 38px;
+    padding: 8px 16px;
+    font-size: 0.85rem;
   }
   .hero-search-bar {
     flex-direction: row !important;
@@ -3844,13 +3857,13 @@ a.contact-value:hover {
     padding: 6px 0;
   }
   .pathways-section {
-    padding: 18px 0;
+    padding: 28px 0;
   }
   .pathways-grid {
-    gap: 10px;
+    gap: 14px;
   }
   .pathway-card {
-    padding: 12px 14px;
+    padding: 14px 16px;
     gap: 12px;
   }
   .pathway-icon-wrap {
@@ -3864,15 +3877,15 @@ a.contact-value:hover {
     font-size: 0.79rem;
   }
   .home-emergency-notice-wrap {
-    padding: 4px 0 12px 0;
+    padding: 12px 0 28px 0;
   }
   .emergency-banner {
     width: 100%;
     max-width: 100%;
-    padding: 10px 14px;
+    padding: 12px 16px;
   }
   .emergency-text {
-    font-size: 0.78rem;
+    font-size: 0.8rem;
   }
   .how-it-works-section,
   .specialties-section,
@@ -3880,15 +3893,15 @@ a.contact-value:hover {
   .testimonials-section,
   .faq-section,
   .cta-section {
-    padding: 44px 0;
+    padding: 60px 0;
   }
   .stats-section {
-    padding: 32px 0;
+    padding: 44px 0;
   }
   .steps-grid,
   .benefits-grid,
   .testimonials-grid {
-    gap: 14px;
+    gap: 18px;
   }
   .step-card,
   .benefit-card {
