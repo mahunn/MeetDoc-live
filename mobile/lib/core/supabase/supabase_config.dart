@@ -25,6 +25,9 @@ class SupabaseConfig {
     defaultValue: '',
   );
 
+  static const String oauthRedirectUri =
+      'com.meetdoc.meetdocmobile://login-callback';
+
   static bool get isConfigured {
     return url.isNotEmpty &&
         anonKey.isNotEmpty &&

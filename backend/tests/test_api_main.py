@@ -128,3 +128,20 @@ def test_reset_session_clears_existing_and_reports_missing(client, monkeypatch):
     assert reset_res.status_code == 200
     assert reset_res.json() == {"session_id": "s-reset", "status": "RESET"}
     assert "s-reset" not in main.sessions
+
+
+def test_api_prefixed_routes_match_vercel_service_rewrites(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("CHROMA_PATH", str(tmp_path / "missing_chroma"))
+    monkeypatch.setenv("DATA_PATH", str(tmp_path / "missing_data"))
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+
+    health_res = client.get("/api/health")
+    assert health_res.status_code == 200
+    assert health_res.json()["status"] == "healthy"
+
+    ask_res = client.post(
+        "/api/ask",
+        json={"session_id": "s-api-med", "message": "Which tablet should I take for fever?"},
+    )
+    assert ask_res.status_code == 200
+    assert ask_res.json()["status"] == "REJECT"

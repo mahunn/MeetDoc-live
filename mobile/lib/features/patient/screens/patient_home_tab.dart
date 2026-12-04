@@ -43,14 +43,7 @@ class PatientHomeTab extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               gradient: AppColors.brandGradient,
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.25),
-                  blurRadius: 15,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
               children: [
@@ -147,7 +140,7 @@ class PatientHomeTab extends StatelessWidget {
                 icon: Icons.event_note_rounded,
                 title: AppTranslations.get('myAppointments', lang),
                 subtitle: '${upcoming.length} upcoming',
-                color: const Color(0xFF8B5CF6),
+                color: AppColors.primaryDark,
                 onTap: () => onTabChange(2),
               ),
               _buildQuickAction(
