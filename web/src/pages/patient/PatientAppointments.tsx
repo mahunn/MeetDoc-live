@@ -704,15 +704,7 @@ export const PatientAppointments = () => {
             </div>
 
             {/* Video Call Grid */}
-            <div
-              style={{
-                padding: '1.5rem',
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '1rem',
-                minHeight: '340px',
-              }}
-            >
+            <div className="dash-video-grid">
               {/* Doctor Video Tile */}
               <div
                 style={{

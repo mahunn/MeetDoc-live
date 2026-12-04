@@ -459,14 +459,7 @@ export const PatientAiAssistant = () => {
       )}
 
       {/* Main Two-Column Layout */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 340px',
-          gap: '1.5rem',
-          alignItems: 'start',
-        }}
-      >
+      <div className="dash-split-sidebar-grid">
         {/* Left Column: Conversational Chat UI */}
         <div className="dashboard-card" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', height: '620px' }}>
           {/* Chat Header */}
