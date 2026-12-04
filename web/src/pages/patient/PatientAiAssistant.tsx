@@ -109,7 +109,8 @@ interface SuggestedPrompt {
   symptoms: string[]
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const API_BASE_URL =
+  (import.meta.env.VITE_API_URL as string | undefined)?.trim().replace(/\/+$/, '') || '/api'
 
 let nextMsgId = 100
 const getNextMsgId = () => `msg-${++nextMsgId}`
@@ -321,7 +322,7 @@ export const PatientAiAssistant = () => {
     } catch (err: unknown) {
       console.error('Cura AI API Error:', err)
       setBackendError(
-        'Unable to reach Cura AI backend at http://localhost:8000. Please ensure the Python server is running.'
+        `Unable to reach Cura AI backend at ${API_BASE_URL}. Please ensure the service is available.`
       )
 
       const fallbackMsg: ChatMessage = {
@@ -330,7 +331,7 @@ export const PatientAiAssistant = () => {
         text:
           language === 'bn'
             ? 'সার্ভারের সাথে সংযোগ স্থাপন করা যাচ্ছে না। অনুগ্রহ করে ব্যাকএন্ড সক্রিয় রয়েছে কিনা পরীক্ষা করুন।'
-            : 'Connection to Cura AI server failed. Please verify that the backend is running at http://localhost:8000.',
+            : `Connection to Cura AI server failed. Please verify that the backend is reachable at ${API_BASE_URL}.`,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         isEmergency: false,
       }
