@@ -1,5 +1,3 @@
-import crypto from 'node:crypto'
-
 const DEFAULT_SANDBOX_BASE_URL = 'https://tokenized.sandbox.bka.sh/v1.2.0-beta'
 const DEFAULT_SUPABASE_URL = 'https://mubtuzslqoujoelzpxbg.supabase.co'
 
@@ -51,10 +49,6 @@ export function getBkashConfig(env = process.env) {
     Boolean(supabaseUrl) && isValidSupabaseServerKeyFormat(supabaseSecretKey)
 
   const isSandbox = baseUrl.includes('sandbox')
-  const useExternalSandbox = cleanEnv(env.BKASH_USE_EXTERNAL_SANDBOX).toLowerCase() === 'true'
-  const useCustomSandbox = isSandbox && !useExternalSandbox
-  const sandboxOtp = cleanEnv(env.BKASH_SANDBOX_OTP) || '123456'
-  const sandboxPin = cleanEnv(env.BKASH_SANDBOX_PIN) || '12345'
 
   return {
     baseUrl,
@@ -64,44 +58,13 @@ export function getBkashConfig(env = process.env) {
     password,
     supabaseUrl,
     supabaseSecretKey,
-    bkashConfigured: bkashConfigured || useCustomSandbox,
+    bkashConfigured,
     supabaseSettlementConfigured,
     mode: isSandbox ? 'sandbox' : 'live',
-    useCustomSandbox,
-    sandboxOtp,
-    sandboxPin,
     publicAppUrl: (cleanEnv(env.PUBLIC_APP_URL) || 'https://meetdoc-live.vercel.app').replace(/\/+$/, ''),
     mobileDeepLinkCallback:
       cleanEnv(env.MOBILE_DEEP_LINK_CALLBACK) || 'com.meetdoc.meetdocmobile://payment-callback',
   }
-}
-
-export function generateSandboxPaymentId() {
-  return `TR0011${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(3).toString('hex').toUpperCase()}`
-}
-
-export function generateSandboxTrxId() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-  const bytes = crypto.randomBytes(7)
-  let suffix = ''
-  for (let i = 0; i < bytes.length; i += 1) {
-    suffix += chars[bytes[i] % chars.length]
-  }
-  return `BKA${suffix}`
-}
-
-export function validateSandboxCredentials(config, { walletNumber, otp, pin }) {
-  const normalizedPhone = String(walletNumber || '').replace(/[\s+-]/g, '')
-  if (!/^\d{10,15}$/.test(normalizedPhone)) {
-    return { valid: false, error: 'Please enter a valid mobile wallet number (10–15 digits).' }
-  }
-  if (String(otp || '').trim() !== config.sandboxOtp) {
-    return { valid: false, error: `Invalid verification code (OTP). Please enter ${config.sandboxOtp}.` }
-  }
-  if (String(pin || '').trim() !== config.sandboxPin) {
-    return { valid: false, error: `Invalid bKash PIN. Please enter ${config.sandboxPin}.` }
-  }
-  return { valid: true, walletNumber: normalizedPhone }
 }
 
 export function clearTokenCache() {

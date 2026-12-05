@@ -5,10 +5,8 @@ import {
   clearTokenCache,
   createBkashCheckout,
   executeBkashCheckout,
-  generateSandboxTrxId,
   getBkashConfig,
   settleAppointmentInSupabase,
-  validateSandboxCredentials,
 } from '../bkashClient.mjs'
 
 test('buildSupabaseServerHeaders omits Authorization Bearer for opaque sb_secret_ keys', () => {
@@ -20,45 +18,15 @@ test('buildSupabaseServerHeaders omits Authorization Bearer for opaque sb_secret
   assert.equal(jwtHeaders.Authorization, 'Bearer eyJhbGci.eyJyb2xlIjoi.c2lnbmF0dXJl')
 })
 
-test('getBkashConfig reports unconfigured in live mode when credentials are missing or placeholders', () => {
+test('getBkashConfig reports unconfigured when credentials are missing or placeholders', () => {
   const cfg = getBkashConfig({
-    BKASH_BASE_URL: 'https://tokenized.pay.bka.sh/v1.2.0-beta',
     BKASH_APP_KEY: 'your_bkash_app_key',
     BKASH_APP_SECRET: '',
     SUPABASE_SECRET_KEY: '<paste-your-supabase-sb_secret-key-here>',
   })
   assert.equal(cfg.bkashConfigured, false)
   assert.equal(cfg.supabaseSettlementConfigured, false)
-  assert.equal(cfg.mode, 'live')
-})
-
-test('validateSandboxCredentials accepts any phone number with OTP 123456 and PIN 12345', () => {
-  const cfg = getBkashConfig({})
-  assert.equal(cfg.useCustomSandbox, true)
-
-  const ok = validateSandboxCredentials(cfg, {
-    walletNumber: '+880 1828-034555',
-    otp: '123456',
-    pin: '12345',
-  })
-  assert.equal(ok.valid, true)
-  assert.equal(ok.walletNumber, '8801828034555')
-
-  const badOtp = validateSandboxCredentials(cfg, {
-    walletNumber: '01828034555',
-    otp: '000000',
-    pin: '12345',
-  })
-  assert.equal(badOtp.valid, false)
-
-  const badPin = validateSandboxCredentials(cfg, {
-    walletNumber: '01828034555',
-    otp: '123456',
-    pin: '12121',
-  })
-  assert.equal(badPin.valid, false)
-
-  assert.match(generateSandboxTrxId(), /^BKA[A-Z0-9]{7}$/)
+  assert.equal(cfg.mode, 'sandbox')
 })
 
 test('createBkashCheckout grants token and returns paymentID + bkashURL', async () => {

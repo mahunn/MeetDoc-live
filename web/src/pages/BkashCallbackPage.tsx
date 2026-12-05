@@ -27,21 +27,11 @@ export const BkashCallbackPage = () => {
   const appointmentId = searchParams.get('appointmentId') || ''
   const customId = searchParams.get('customId') || undefined
   const existingTrxId = searchParams.get('trxID') || ''
-  const queryAmount = searchParams.get('amount') || undefined
-  const querySettled = searchParams.get('settled')
-  const queryNotice = searchParams.get('notice') || undefined
   const queryMessage = searchParams.get('message') || ''
 
   const [viewState, setViewState] = useState<CallbackViewState>(() => {
     if (existingTrxId && status === 'success') {
-      return {
-        kind: 'success',
-        trxID: existingTrxId,
-        amount: queryAmount,
-        customId,
-        settled: querySettled !== 'false',
-        settlementNotice: queryNotice,
-      }
+      return { kind: 'success', trxID: existingTrxId, customId, settled: true }
     }
     if (status === 'cancel' || status === 'cancelled') {
       return {
