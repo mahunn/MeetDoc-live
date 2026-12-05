@@ -82,7 +82,7 @@ class AppState extends ChangeNotifier {
       0,
     );
     _initSupabase();
-    if (SupabaseConfig.isConfigured) {
+    if (SupabaseConfig.isConfigured && SupabaseConfig.isInitialized) {
       _eligibilityTimer = Timer.periodic(
         const Duration(seconds: 15),
         (_) => notifyListeners(),
@@ -93,6 +93,9 @@ class AppState extends ChangeNotifier {
   void _initSupabase() {
     if (!SupabaseConfig.isConfigured) {
       _errorMessage = 'Supabase is not configured. Launch with --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...';
+      return;
+    }
+    if (!SupabaseConfig.isInitialized) {
       return;
     }
 
