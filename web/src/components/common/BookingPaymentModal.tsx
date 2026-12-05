@@ -20,7 +20,7 @@ import {
 } from '../../lib/paymentGateway'
 import { formatTime12Hour } from '../../utils/scheduleUtils'
 
-const SANDBOX_TEST_WALLETS = ['01929918378', '01770618576', '01877722345', '01619777282'] as const
+const SANDBOX_TEST_WALLETS = ['01929918378'] as const
 
 interface BookingPaymentModalProps {
   doctor: Doctor

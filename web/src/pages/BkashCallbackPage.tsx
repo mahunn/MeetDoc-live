@@ -837,10 +837,8 @@ export const BkashCallbackPage = () => {
                 {viewState.kind === 'error' && (
                   <div className="bkash-status-banner" style={{ textAlign: 'left', fontSize: '0.78rem' }}>
                     <div>
-                      <strong>Sandbox Wallet Tip:</strong> If bKash reported a locked shared wallet, retry with another
-                      official test wallet: <code>01929918378</code>, <code>01770618576</code>,{' '}
-                      <code>01877722345</code>, or <code>01619777282</code> (OTP <code>123456</code> · PIN{' '}
-                      <code>12121</code>).
+                      <strong>Sandbox Wallet Tip:</strong> Retry using the sandbox test wallet{' '}
+                      <code>01929918378</code> (OTP <code>123456</code> · PIN <code>12121</code>).
                     </div>
                   </div>
                 )}
