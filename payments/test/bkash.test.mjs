@@ -22,8 +22,10 @@ test('getBkashConfig reports unconfigured when credentials are missing or placeh
   const cfg = getBkashConfig({
     BKASH_APP_KEY: 'your_bkash_app_key',
     BKASH_APP_SECRET: '',
+    SUPABASE_SECRET_KEY: '<paste-your-supabase-sb_secret-key-here>',
   })
   assert.equal(cfg.bkashConfigured, false)
+  assert.equal(cfg.supabaseSettlementConfigured, false)
   assert.equal(cfg.mode, 'sandbox')
 })
 

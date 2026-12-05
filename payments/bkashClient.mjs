@@ -13,8 +13,16 @@ function isPlaceholder(value) {
   return (
     lower.includes('your_bkash') ||
     lower.includes('your_rotated') ||
-    lower.includes('placeholder')
+    lower.includes('your-supabase') ||
+    lower.includes('paste-your') ||
+    lower.includes('placeholder') ||
+    (value.startsWith('<') && value.endsWith('>'))
   )
+}
+
+function isValidSupabaseServerKeyFormat(value) {
+  if (isPlaceholder(value)) return false
+  return value.startsWith('sb_secret_') || value.split('.').length === 3
 }
 
 export function getBkashConfig(env = process.env) {
@@ -38,7 +46,7 @@ export function getBkashConfig(env = process.env) {
     !isPlaceholder(password)
 
   const supabaseSettlementConfigured =
-    Boolean(supabaseUrl) && !isPlaceholder(supabaseSecretKey)
+    Boolean(supabaseUrl) && isValidSupabaseServerKeyFormat(supabaseSecretKey)
 
   const isSandbox = baseUrl.includes('sandbox')
 
@@ -136,7 +144,16 @@ export async function fetchAuthoritativeAppointment(config, appointmentId, fetch
   )
 
   if (!res.ok) {
-    throw new Error(`Failed to verify appointment in Supabase (HTTP ${res.status})`)
+    const errBody = await res.json().catch(() => ({}))
+    const detail = errBody.message || errBody.error || errBody.hint || ''
+    if (res.status === 401) {
+      throw new Error(
+        `Supabase rejected SUPABASE_SECRET_KEY (HTTP 401${detail ? `: ${detail}` : ''}). Update SUPABASE_SECRET_KEY in Vercel with your active sb_secret_... key from Supabase Settings -> API Keys and redeploy.`
+      )
+    }
+    throw new Error(
+      `Failed to verify appointment in Supabase (HTTP ${res.status}${detail ? `: ${detail}` : ''})`
+    )
   }
 
   const rows = await res.json()
