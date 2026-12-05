@@ -63,6 +63,20 @@ export function clearTokenCache() {
   cachedToken = null
 }
 
+export function buildSupabaseServerHeaders(secretKey, extra = {}) {
+  const headers = {
+    apikey: secretKey,
+    Accept: 'application/json',
+    ...extra,
+  }
+  // Legacy service_role JWTs (3 dot-separated parts) require Authorization: Bearer,
+  // whereas new opaque sb_secret_ keys must ONLY be sent in the apikey header.
+  if (typeof secretKey === 'string' && secretKey.split('.').length === 3) {
+    headers.Authorization = `Bearer ${secretKey}`
+  }
+  return headers
+}
+
 export async function grantBkashToken(config, fetchImpl = globalThis.fetch) {
   if (!config.bkashConfigured) {
     throw new Error(
@@ -117,11 +131,7 @@ export async function fetchAuthoritativeAppointment(config, appointmentId, fetch
     `${config.supabaseUrl}/rest/v1/appointments?id=eq.${encodeURIComponent(appointmentId)}&select=id,custom_id,consultation_fee,payment_status,status`,
     {
       method: 'GET',
-      headers: {
-        apikey: config.supabaseSecretKey,
-        Authorization: `Bearer ${config.supabaseSecretKey}`,
-        Accept: 'application/json',
-      },
+      headers: buildSupabaseServerHeaders(config.supabaseSecretKey),
     }
   )
 
@@ -263,11 +273,9 @@ export async function settleAppointmentInSupabase(
 
   const res = await fetchImpl(`${config.supabaseUrl}/rest/v1/rpc/confirm_appointment_payment`, {
     method: 'POST',
-    headers: {
-      apikey: config.supabaseSecretKey,
-      Authorization: `Bearer ${config.supabaseSecretKey}`,
+    headers: buildSupabaseServerHeaders(config.supabaseSecretKey, {
       'Content-Type': 'application/json',
-    },
+    }),
     body: JSON.stringify({
       p_appointment_id: appointmentId,
       p_payment_reference: trxID,

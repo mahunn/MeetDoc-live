@@ -1,12 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  buildSupabaseServerHeaders,
   clearTokenCache,
   createBkashCheckout,
   executeBkashCheckout,
   getBkashConfig,
   settleAppointmentInSupabase,
 } from '../bkashClient.mjs'
+
+test('buildSupabaseServerHeaders omits Authorization Bearer for opaque sb_secret_ keys', () => {
+  const opaqueHeaders = buildSupabaseServerHeaders('sb_secret_example_opaque_key')
+  assert.equal(opaqueHeaders.apikey, 'sb_secret_example_opaque_key')
+  assert.equal(opaqueHeaders.Authorization, undefined)
+
+  const jwtHeaders = buildSupabaseServerHeaders('eyJhbGci.eyJyb2xlIjoi.c2lnbmF0dXJl')
+  assert.equal(jwtHeaders.Authorization, 'Bearer eyJhbGci.eyJyb2xlIjoi.c2lnbmF0dXJl')
+})
 
 test('getBkashConfig reports unconfigured when credentials are missing or placeholders', () => {
   const cfg = getBkashConfig({
