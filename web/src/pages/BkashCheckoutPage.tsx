@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ShieldCheckIcon, LockIcon, PhoneIcon, CheckCircleIcon } from '../components/Icons'
+import { CheckCircleIcon } from '../components/Icons'
 import { confirmBkashSandboxPayment } from '../lib/paymentGateway'
 import { useApp } from '../context/AppContext'
 
@@ -11,6 +11,43 @@ function maskWallet(phone: string): string {
   if (digits.length < 7) return phone
   return `${digits.slice(0, 3)} ** *** ${digits.slice(-3)}`
 }
+
+function formatAmount(raw: string): string {
+  const parsed = Number.parseFloat(raw)
+  if (!Number.isFinite(parsed)) return raw
+  return parsed.toLocaleString('en-BD', {
+    minimumFractionDigits: parsed % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })
+}
+
+const BkashBirdLogo = () => (
+  <svg width="42" height="36" viewBox="0 0 64 56" fill="none" aria-hidden="true">
+    {/* Iconic multi-faceted origami bird emblem */}
+    <polygon points="31,26 11,4 28,15" fill="#E2136E" />
+    <polygon points="31,26 28,15 49,17" fill="#C20E5E" />
+    <polygon points="49,17 59,20 45,27" fill="#E2136E" />
+    <polygon points="31,26 49,17 45,27" fill="#D11165" />
+    <polygon points="31,26 45,27 25,40" fill="#E2136E" />
+    <polygon points="31,26 25,40 16,32" fill="#B10C54" />
+    <polygon points="25,40 16,32 10,48" fill="#E2136E" />
+    <polygon points="25,40 38,38 19,52" fill="#9E0B4A" />
+  </svg>
+)
+
+const MerchantCartIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E2136E" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="9" cy="20" r="1.5" />
+    <circle cx="18" cy="20" r="1.5" />
+    <path d="M2.5 3.5h3l2.2 11.2a1.5 1.5 0 0 0 1.5 1.3h8.8a1.5 1.5 0 0 0 1.45-1.15L21 7.5H6.3" />
+  </svg>
+)
+
+const HotlinePhoneIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="#E2136E" aria-hidden="true">
+    <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z" />
+  </svg>
+)
 
 export const BkashCheckoutPage = () => {
   const [searchParams] = useSearchParams()
@@ -29,6 +66,9 @@ export const BkashCheckoutPage = () => {
   const [otp, setOtp] = useState('')
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [resendNotice, setResendNotice] = useState<string | null>(null)
+  const [showTerms, setShowTerms] = useState(false)
+  const [isTransitioning, setIsTransitioning] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [completedInfo, setCompletedInfo] = useState<{
     trxID: string
@@ -54,27 +94,36 @@ export const BkashCheckoutPage = () => {
     setError(null)
     const digits = walletNumber.replace(/[\s+-]/g, '')
     if (!/^\d{10,15}$/.test(digits)) {
-      setError('Please enter a valid bKash mobile number (e.g., 01XXXXXXXXX).')
+      setError('Please enter a valid bKash Account number.')
       return
     }
-    setStep('otp')
+    setIsTransitioning(true)
+    window.setTimeout(() => {
+      setIsTransitioning(false)
+      setResendNotice(null)
+      setStep('otp')
+    }, 350)
   }
 
   const handleOtpNext = (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     if (otp.trim() !== '123456') {
-      setError('Invalid verification code. Enter 123456 to continue.')
+      setError('Invalid verification code. Please check and try again.')
       return
     }
-    setStep('pin')
+    setIsTransitioning(true)
+    window.setTimeout(() => {
+      setIsTransitioning(false)
+      setStep('pin')
+    }, 350)
   }
 
   const handlePinConfirm = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     if (pin.trim() !== '12345') {
-      setError('Invalid bKash PIN. Enter 12345 to authorize payment.')
+      setError('Invalid bKash PIN. Please try again.')
       return
     }
 
@@ -126,404 +175,548 @@ export const BkashCheckoutPage = () => {
     }
   }
 
+  const isBusy = isTransitioning || isSubmitting
+  const currentFormId =
+    step === 'wallet' ? 'bkash-wallet-form' : step === 'otp' ? 'bkash-otp-form' : 'bkash-pin-form'
+  const isConfirmActive =
+    (step === 'wallet' && walletNumber.trim().length > 0) ||
+    (step === 'otp' && otp.trim().length > 0) ||
+    (step === 'pin' && pin.trim().length > 0)
+
   return (
     <div
       style={{
         minHeight: '100vh',
+        background: '#f2f3f5',
         display: 'flex',
+        flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '20px 16px',
-        background: 'linear-gradient(180deg, #fdf2f8 0%, #f8fafc 100%)',
+        padding: '24px 14px',
+        fontFamily: "'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
       }}
     >
+      {/* Official bKash PGW Card */}
       <div
         style={{
           width: '100%',
-          maxWidth: '420px',
+          maxWidth: '400px',
           background: '#ffffff',
-          borderRadius: '18px',
+          borderRadius: '4px',
           overflow: 'hidden',
-          boxShadow: '0 20px 50px -15px rgba(226, 19, 110, 0.25)',
-          border: '1px solid #fbcfe8',
+          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.12)',
+          border: '1px solid #e5e7eb',
         }}
       >
-        {/* bKash Header */}
+        {/* Top White Logo Header */}
         <div
           style={{
             background: '#ffffff',
             padding: '18px 20px 14px',
-            borderBottom: '3px solid #e2136e',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
+            justifyContent: 'center',
+            gap: '6px',
+            borderBottom: '2.5px solid #e2136e',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span
-              style={{
-                fontWeight: 900,
-                fontSize: '1.35rem',
-                color: '#e2136e',
-                letterSpacing: '-0.03em',
-              }}
-            >
-              bKash
-            </span>
-            <span
-              style={{
-                fontSize: '0.68rem',
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                background: '#fdf2f8',
-                color: '#be185d',
-                border: '1px solid #f9a8d4',
-                padding: '2px 8px',
-                borderRadius: '999px',
-              }}
-            >
-              Sandbox
-            </span>
-          </div>
-          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>
-            Payment Gateway
+          <span
+            style={{
+              fontSize: '1.75rem',
+              fontWeight: 700,
+              color: '#e2136e',
+              letterSpacing: '-0.03em',
+              lineHeight: 1,
+            }}
+          >
+            bKash
           </span>
+          <BkashBirdLogo />
         </div>
 
-        {/* Merchant Summary Bar */}
+        {/* Merchant Summary Row */}
         <div
           style={{
-            padding: '14px 20px',
-            background: '#fafafa',
-            borderBottom: '1px solid #f1f5f9',
+            background: '#ffffff',
+            padding: '14px 18px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: '12px',
+            borderBottom: '1px solid #ececec',
           }}
         >
-          <div>
-            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a' }}>
-              MeetDoc Telehealth
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+            <div
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '50%',
+                border: '1px solid #e5e7eb',
+                background: '#fafafa',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <MerchantCartIcon />
             </div>
-            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Invoice: {customId}</div>
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontSize: '0.9rem',
+                  fontWeight: 500,
+                  color: '#222222',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                MeetDoc Telehealth
+              </div>
+              <div
+                style={{
+                  fontSize: '0.73rem',
+                  color: '#757575',
+                  marginTop: '2px',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                Invoice: {customId}
+              </div>
+            </div>
           </div>
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase' }}>
-              Total
-            </div>
-            <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a' }}>
-              ৳{amount}
-            </div>
+
+          <div
+            style={{
+              fontSize: '1.22rem',
+              fontWeight: 500,
+              color: '#222222',
+              flexShrink: 0,
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            ৳{formatAmount(amount)}
           </div>
         </div>
 
-        {/* Pink Interactive Form Body */}
+        {/* Main Magenta Interactive Area with Origami Facet Texture */}
         <div
           style={{
-            background: '#e2136e',
-            padding: '26px 22px 24px',
+            position: 'relative',
+            backgroundColor: '#e2136e',
+            backgroundImage:
+              'linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 48%, rgba(0,0,0,0.09) 100%), linear-gradient(225deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0) 55%)',
+            padding: '34px 28px 30px',
+            minHeight: '220px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
             color: '#ffffff',
           }}
         >
-          {error && (
-            <div
-              role="alert"
-              style={{
-                background: 'rgba(255,255,255,0.95)',
-                color: '#b91c1c',
-                padding: '10px 12px',
-                borderRadius: '10px',
-                fontSize: '0.82rem',
-                fontWeight: 600,
-                marginBottom: '16px',
-              }}
-            >
-              {error}
-            </div>
-          )}
+          {/* Decorative geometric facets mimicking official bKash PGW background */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 400 220"
+            preserveAspectRatio="none"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              pointerEvents: 'none',
+              opacity: 0.12,
+            }}
+          >
+            <polygon points="0,0 165,0 85,115 0,90" fill="#ffffff" />
+            <polygon points="400,0 265,0 340,120 400,70" fill="#000000" />
+            <polygon points="150,220 290,115 400,220" fill="#ffffff" />
+            <polygon points="0,150 110,120 155,220 0,220" fill="#000000" />
+          </svg>
 
-          {step === 'wallet' && (
-            <form onSubmit={handleWalletNext}>
-              <div style={{ textAlign: 'center', marginBottom: '16px' }}>
-                <div style={{ fontSize: '0.95rem', fontWeight: 600, marginBottom: '4px' }}>
-                  Your bKash Account Number
-                </div>
-                <div style={{ fontSize: '0.76rem', opacity: 0.9 }}>
-                  Enter any mobile number to proceed
-                </div>
-              </div>
-
+          <div style={{ position: 'relative', zIndex: 1 }}>
+            {error && (
               <div
+                role="alert"
                 style={{
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
+                  background: '#ffffff',
+                  color: '#c62828',
+                  padding: '9px 12px',
+                  borderRadius: '3px',
+                  fontSize: '0.8rem',
+                  fontWeight: 500,
+                  textAlign: 'center',
                   marginBottom: '16px',
+                  boxShadow: '0 2px 6px rgba(0,0,0,0.14)',
                 }}
               >
-                <span style={{ position: 'absolute', left: '12px', color: '#94a3b8' }}>
-                  <PhoneIcon size={16} />
-                </span>
+                {error}
+              </div>
+            )}
+
+            {step === 'wallet' && (
+              <form id="bkash-wallet-form" onSubmit={handleWalletNext}>
+                <label
+                  htmlFor="bkash-wallet-input"
+                  style={{
+                    display: 'block',
+                    textAlign: 'center',
+                    fontSize: '0.94rem',
+                    fontWeight: 400,
+                    marginBottom: '14px',
+                    color: '#ffffff',
+                  }}
+                >
+                  Your bKash Account number
+                </label>
+
                 <input
+                  id="bkash-wallet-input"
                   type="tel"
                   required
                   autoFocus
+                  disabled={isBusy}
                   placeholder="e.g 01XXXXXXXXX"
                   value={walletNumber}
-                  onChange={(e) => setWalletNumber(e.target.value)}
+                  onChange={(e) => {
+                    setError(null)
+                    setWalletNumber(e.target.value)
+                  }}
                   style={{
                     width: '100%',
-                    height: '44px',
-                    borderRadius: '8px',
+                    height: '40px',
+                    borderRadius: '2px',
                     border: 'none',
-                    padding: '0 14px 0 38px',
+                    padding: '0 14px',
                     fontSize: '0.95rem',
-                    color: '#0f172a',
+                    textAlign: 'center',
+                    color: '#222222',
                     background: '#ffffff',
                     outline: 'none',
+                    boxShadow: 'inset 0 1px 3px rgba(0, 0, 0, 0.15)',
                   }}
                 />
-              </div>
 
-              <div style={{ fontSize: '0.72rem', opacity: 0.9, textAlign: 'center', marginBottom: '18px' }}>
-                Sandbox test OTP: <strong>123456</strong> • PIN: <strong>12345</strong>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <button
-                  type="button"
-                  onClick={handleCancel}
+                <p
                   style={{
-                    height: '42px',
-                    borderRadius: '8px',
-                    background: 'rgba(255,255,255,0.18)',
+                    marginTop: '16px',
+                    fontSize: '0.75rem',
+                    lineHeight: 1.45,
+                    textAlign: 'center',
+                    color: 'rgba(255, 255, 255, 0.94)',
+                  }}
+                >
+                  By clicking on <strong>Confirm</strong>, you are agreeing to the{' '}
+                  <button
+                    type="button"
+                    onClick={() => setShowTerms((prev) => !prev)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: '#ffffff',
+                      textDecoration: 'underline',
+                      cursor: 'pointer',
+                      fontSize: 'inherit',
+                      fontWeight: 500,
+                    }}
+                  >
+                    terms &amp; conditions
+                  </button>
+                </p>
+
+                {showTerms && (
+                  <div
+                    style={{
+                      marginTop: '10px',
+                      padding: '8px 10px',
+                      borderRadius: '3px',
+                      background: 'rgba(0, 0, 0, 0.18)',
+                      fontSize: '0.72rem',
+                      lineHeight: 1.4,
+                      textAlign: 'center',
+                    }}
+                  >
+                    MeetDoc bKash Sandbox Checkout authorizes test consultation payments and records a verified transaction receipt in Supabase. No real BDT funds are debited.
+                  </div>
+                )}
+              </form>
+            )}
+
+            {step === 'otp' && (
+              <form id="bkash-otp-form" onSubmit={handleOtpNext}>
+                <label
+                  htmlFor="bkash-otp-input"
+                  style={{
+                    display: 'block',
+                    textAlign: 'center',
+                    fontSize: '0.9rem',
+                    fontWeight: 400,
+                    lineHeight: 1.4,
+                    marginBottom: '14px',
                     color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: '0.88rem',
                   }}
                 >
-                  CLOSE
-                </button>
-                <button
-                  type="submit"
-                  style={{
-                    height: '42px',
-                    borderRadius: '8px',
-                    background: '#ffffff',
-                    color: '#e2136e',
-                    fontWeight: 800,
-                    fontSize: '0.88rem',
-                  }}
-                >
-                  CONFIRM
-                </button>
-              </div>
-            </form>
-          )}
+                  Enter verification code sent to {maskWallet(walletNumber)}
+                </label>
 
-          {step === 'otp' && (
-            <form onSubmit={handleOtpNext}>
-              <div style={{ textAlign: 'center', marginBottom: '16px' }}>
-                <div style={{ fontSize: '0.95rem', fontWeight: 600, marginBottom: '4px' }}>
-                  Enter Verification Code
-                </div>
-                <div style={{ fontSize: '0.78rem', opacity: 0.92 }}>
-                  Sent to {maskWallet(walletNumber)} (Use <strong>123456</strong>)
-                </div>
-              </div>
-
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                required
-                autoFocus
-                placeholder="Enter 6-digit OTP (123456)"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-                style={{
-                  width: '100%',
-                  height: '44px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  padding: '0 14px',
-                  fontSize: '1rem',
-                  letterSpacing: '0.2em',
-                  textAlign: 'center',
-                  color: '#0f172a',
-                  background: '#ffffff',
-                  outline: 'none',
-                  marginBottom: '18px',
-                }}
-              />
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null)
-                    setStep('wallet')
-                  }}
-                  style={{
-                    height: '42px',
-                    borderRadius: '8px',
-                    background: 'rgba(255,255,255,0.18)',
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: '0.88rem',
-                  }}
-                >
-                  BACK
-                </button>
-                <button
-                  type="submit"
-                  style={{
-                    height: '42px',
-                    borderRadius: '8px',
-                    background: '#ffffff',
-                    color: '#e2136e',
-                    fontWeight: 800,
-                    fontSize: '0.88rem',
-                  }}
-                >
-                  CONFIRM
-                </button>
-              </div>
-            </form>
-          )}
-
-          {step === 'pin' && (
-            <form onSubmit={(e) => void handlePinConfirm(e)}>
-              <div style={{ textAlign: 'center', marginBottom: '16px' }}>
-                <div style={{ fontSize: '0.95rem', fontWeight: 600, marginBottom: '4px' }}>
-                  Enter PIN of Your bKash Account
-                </div>
-                <div style={{ fontSize: '0.78rem', opacity: 0.92 }}>
-                  {maskWallet(walletNumber)} • Use PIN <strong>12345</strong>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  marginBottom: '18px',
-                }}
-              >
-                <span style={{ position: 'absolute', left: '12px', color: '#94a3b8' }}>
-                  <LockIcon size={16} />
-                </span>
                 <input
+                  id="bkash-otp-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  autoFocus
+                  disabled={isBusy}
+                  placeholder="bKash Verification Code"
+                  value={otp}
+                  onChange={(e) => {
+                    setError(null)
+                    setOtp(e.target.value)
+                  }}
+                  style={{
+                    width: '100%',
+                    height: '40px',
+                    borderRadius: '2px',
+                    border: 'none',
+                    padding: '0 14px',
+                    fontSize: '0.96rem',
+                    letterSpacing: otp ? '0.2em' : 'normal',
+                    textAlign: 'center',
+                    color: '#222222',
+                    background: '#ffffff',
+                    outline: 'none',
+                    boxShadow: 'inset 0 1px 3px rgba(0, 0, 0, 0.15)',
+                  }}
+                />
+
+                <div
+                  style={{
+                    marginTop: '14px',
+                    fontSize: '0.76rem',
+                    textAlign: 'center',
+                    color: 'rgba(255, 255, 255, 0.94)',
+                  }}
+                >
+                  Didn&apos;t receive code?{' '}
+                  <button
+                    type="button"
+                    onClick={() => setResendNotice('Verification code resent.')}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: '#ffffff',
+                      textDecoration: 'underline',
+                      cursor: 'pointer',
+                      fontSize: 'inherit',
+                      fontWeight: 600,
+                    }}
+                  >
+                    Resend Code
+                  </button>
+                  {resendNotice && (
+                    <div style={{ marginTop: '6px', fontSize: '0.72rem', opacity: 0.92 }}>
+                      {resendNotice}
+                    </div>
+                  )}
+                </div>
+              </form>
+            )}
+
+            {step === 'pin' && (
+              <form id="bkash-pin-form" onSubmit={(e) => void handlePinConfirm(e)}>
+                <label
+                  htmlFor="bkash-pin-input"
+                  style={{
+                    display: 'block',
+                    textAlign: 'center',
+                    fontSize: '0.9rem',
+                    fontWeight: 400,
+                    lineHeight: 1.4,
+                    marginBottom: '14px',
+                    color: '#ffffff',
+                  }}
+                >
+                  Enter PIN of your bKash Account number ({maskWallet(walletNumber)})
+                </label>
+
+                <input
+                  id="bkash-pin-input"
                   type="password"
                   inputMode="numeric"
                   maxLength={5}
                   required
                   autoFocus
-                  placeholder="Enter 5-digit PIN (12345)"
+                  disabled={isBusy}
+                  placeholder="Enter PIN"
                   value={pin}
-                  onChange={(e) => setPin(e.target.value)}
+                  onChange={(e) => {
+                    setError(null)
+                    setPin(e.target.value)
+                  }}
                   style={{
                     width: '100%',
-                    height: '44px',
-                    borderRadius: '8px',
+                    height: '40px',
+                    borderRadius: '2px',
                     border: 'none',
-                    padding: '0 14px 0 38px',
+                    padding: '0 14px',
                     fontSize: '1rem',
-                    letterSpacing: '0.25em',
+                    letterSpacing: pin ? '0.28em' : 'normal',
                     textAlign: 'center',
-                    color: '#0f172a',
+                    color: '#222222',
                     background: '#ffffff',
                     outline: 'none',
+                    boxShadow: 'inset 0 1px 3px rgba(0, 0, 0, 0.15)',
                   }}
                 />
-              </div>
+              </form>
+            )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => {
-                    setError(null)
-                    setStep('otp')
-                  }}
-                  style={{
-                    height: '42px',
-                    borderRadius: '8px',
-                    background: 'rgba(255,255,255,0.18)',
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: '0.88rem',
-                  }}
-                >
-                  BACK
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  style={{
-                    height: '42px',
-                    borderRadius: '8px',
-                    background: '#ffffff',
-                    color: '#e2136e',
-                    fontWeight: 800,
-                    fontSize: '0.88rem',
-                  }}
-                >
-                  {isSubmitting ? 'PROCESSING...' : 'CONFIRM'}
-                </button>
+            {step === 'done' && completedInfo && (
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ display: 'inline-flex', marginBottom: '10px' }}>
+                  <CheckCircleIcon size={34} />
+                </div>
+                <div style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '6px' }}>
+                  Payment Successful
+                </div>
+                <div style={{ fontSize: '0.84rem', opacity: 0.95, marginBottom: '16px' }}>
+                  TrxID: <strong>{completedInfo.trxID}</strong>
+                </div>
+                {completedInfo.mobileRedirectUrl && (
+                  <a
+                    href={completedInfo.mobileRedirectUrl}
+                    style={{
+                      display: 'inline-block',
+                      padding: '10px 18px',
+                      borderRadius: '3px',
+                      background: '#ffffff',
+                      color: '#e2136e',
+                      fontWeight: 700,
+                      fontSize: '0.86rem',
+                    }}
+                  >
+                    Return to MeetDoc App
+                  </a>
+                )}
               </div>
-            </form>
-          )}
-
-          {step === 'done' && completedInfo && (
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ display: 'inline-flex', marginBottom: '10px' }}>
-                <CheckCircleIcon size={34} />
-              </div>
-              <div style={{ fontSize: '1.05rem', fontWeight: 800, marginBottom: '6px' }}>
-                Payment Verified!
-              </div>
-              <div style={{ fontSize: '0.84rem', opacity: 0.95, marginBottom: '16px' }}>
-                TrxID: <strong>{completedInfo.trxID}</strong>
-              </div>
-              {completedInfo.mobileRedirectUrl && (
-                <a
-                  href={completedInfo.mobileRedirectUrl}
-                  style={{
-                    display: 'inline-block',
-                    padding: '10px 18px',
-                    borderRadius: '8px',
-                    background: '#ffffff',
-                    color: '#e2136e',
-                    fontWeight: 800,
-                    fontSize: '0.88rem',
-                  }}
-                >
-                  Return to MeetDoc App
-                </a>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        {/* Footer */}
+        {/* Classic bKash Flush Split Action Bar (CLOSE | CONFIRM) */}
+        {step !== 'done' && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              borderTop: '1px solid #d9d9d9',
+            }}
+          >
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                setError(null)
+                if (step === 'wallet') {
+                  handleCancel()
+                } else if (step === 'otp') {
+                  setStep('wallet')
+                } else {
+                  setStep('otp')
+                }
+              }}
+              style={{
+                height: '48px',
+                border: 'none',
+                borderRight: '1px solid #c9cbce',
+                background: '#d1d3d4',
+                color: '#414042',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase',
+                cursor: isBusy ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {step === 'wallet' ? 'CLOSE' : 'BACK'}
+            </button>
+            <button
+              type="submit"
+              form={currentFormId}
+              disabled={isBusy}
+              style={{
+                height: '48px',
+                border: 'none',
+                background: isConfirmActive ? '#c2105f' : '#d1d3d4',
+                color: isConfirmActive ? '#ffffff' : '#6d6e71',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase',
+                cursor: isBusy ? 'wait' : 'pointer',
+                transition: 'background-color 150ms ease, color 150ms ease',
+              }}
+            >
+              {isBusy ? 'PROCESSING...' : 'CONFIRM'}
+            </button>
+          </div>
+        )}
+
+        {/* Official-Style bKash Hotline Footer */}
         <div
           style={{
-            padding: '12px 18px',
             background: '#ffffff',
+            padding: '13px 16px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: '6px',
-            fontSize: '0.75rem',
-            color: '#64748b',
+            borderTop: '1px solid #f0f0f0',
           }}
         >
-          <ShieldCheckIcon size={14} />
-          <span>Secured by MeetDoc bKash Sandbox Checkout</span>
+          <span
+            style={{
+              width: '24px',
+              height: '24px',
+              borderRadius: '50%',
+              background: '#fdf2f8',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <HotlinePhoneIcon />
+          </span>
+          <span
+            style={{
+              fontSize: '0.98rem',
+              fontWeight: 700,
+              color: '#e2136e',
+              letterSpacing: '0.02em',
+            }}
+          >
+            16247
+          </span>
         </div>
+      </div>
+
+      {/* Discreet Sandbox Test Credentials Caption Outside the Gateway Card */}
+      <div
+        style={{
+          marginTop: '14px',
+          fontSize: '0.75rem',
+          color: '#6b7280',
+          textAlign: 'center',
+        }}
+      >
+        Sandbox Test Mode • Any phone number • OTP: <strong>123456</strong> • PIN:{' '}
+        <strong>12345</strong>
       </div>
     </div>
   )

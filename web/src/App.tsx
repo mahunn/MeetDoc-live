@@ -67,8 +67,10 @@ function App() {
                 <Route path="login" element={<LoginPage />} />
                 <Route path="register" element={<RegisterPage />} />
                 <Route path="payment/bkash/callback" element={<BkashCallbackPage />} />
-                <Route path="payment/bkash/checkout" element={<BkashCheckoutPage />} />
               </Route>
+
+              {/* Standalone bKash Payment Gateway Checkout */}
+              <Route path="/payment/bkash/checkout" element={<BkashCheckoutPage />} />
 
               {/* Patient Dashboard Routes (Authenticated Patient Only) */}
               <Route
