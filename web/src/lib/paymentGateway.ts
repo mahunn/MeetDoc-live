@@ -22,19 +22,6 @@ export interface BkashGatewayStatus {
   mode: 'sandbox' | 'live'
 }
 
-export interface SslCommerzGatewayStatus {
-  provider: 'SSLCommerz'
-  configured: boolean
-  settlementConfigured: boolean
-  mode: 'sandbox' | 'live'
-}
-
-export interface PaymentGatewaysStatus {
-  activeProvider: 'sslcommerz' | 'bkash' | null
-  sslcommerz: SslCommerzGatewayStatus
-  bkash: BkashGatewayStatus
-}
-
 export interface BkashCreateSessionRequest {
   appointmentId: string
   customId?: string
@@ -64,33 +51,10 @@ export interface BkashExecuteResult {
   settlementNotice?: string | null
 }
 
-export interface SslCommerzCreateSessionRequest {
-  appointmentId: string
-  customId?: string
-  amount: number
-  paymentMethod?: 'bKash' | 'Nagad' | 'Visa/Mastercard'
-  customerName?: string
-  customerEmail?: string
-  customerPhone?: string
-  doctorName?: string
-  callbackOrigin?: string
-}
-
-export interface SslCommerzCreateSessionResult {
-  provider: 'SSLCommerz'
-  sessionkey: string | null
-  gatewayUrl: string
-  tranId: string
-  amount: string
-  currency: string
-  merchantInvoiceNumber: string
-  mode: 'sandbox' | 'live'
-}
-
 /**
  * Payment gateway configuration check.
- * Real payments require a server-side gateway integration (SSLCommerz or bKash Tokenized Checkout)
- * that verifies execution/validation server-to-server before marking payments PAID.
+ * Real payments require a server-side gateway integration (e.g., bKash Tokenized Checkout PGW)
+ * that verifies execution/webhooks before marking payments PAID.
  */
 const configuredGateway = import.meta.env.VITE_PAYMENT_GATEWAY_URL as string | undefined
 
@@ -105,14 +69,6 @@ export function getBkashApiBaseUrl(): string {
     return configuredGateway.trim().replace(/\/+$/, '')
   }
   return '/api/bkash'
-}
-
-export function getSslCommerzApiBaseUrl(): string {
-  return '/api/sslcommerz'
-}
-
-export function getPaymentsStatusUrl(): string {
-  return '/api/payments/status'
 }
 
 export async function fetchBkashStatus(): Promise<BkashGatewayStatus> {
@@ -133,97 +89,6 @@ export async function fetchBkashStatus(): Promise<BkashGatewayStatus> {
     }
   } catch {
     return { provider: 'bKash', configured: false, settlementConfigured: false, mode: 'sandbox' }
-  }
-}
-
-export async function fetchPaymentGatewaysStatus(): Promise<PaymentGatewaysStatus> {
-  const defaultStatus: PaymentGatewaysStatus = {
-    activeProvider: null,
-    sslcommerz: {
-      provider: 'SSLCommerz',
-      configured: false,
-      settlementConfigured: false,
-      mode: 'sandbox',
-    },
-    bkash: {
-      provider: 'bKash',
-      configured: false,
-      settlementConfigured: false,
-      mode: 'sandbox',
-    },
-  }
-
-  try {
-    const res = await fetch(getPaymentsStatusUrl(), {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    })
-    if (res.ok) {
-      const data = (await res.json()) as Partial<PaymentGatewaysStatus>
-      const ssl: SslCommerzGatewayStatus = {
-        provider: 'SSLCommerz',
-        configured: Boolean(data.sslcommerz?.configured),
-        settlementConfigured: Boolean(data.sslcommerz?.settlementConfigured),
-        mode: data.sslcommerz?.mode === 'live' ? 'live' : 'sandbox',
-      }
-      const bkash: BkashGatewayStatus = {
-        provider: 'bKash',
-        configured: Boolean(data.bkash?.configured),
-        settlementConfigured: Boolean(data.bkash?.settlementConfigured),
-        mode: data.bkash?.mode === 'live' ? 'live' : 'sandbox',
-      }
-      const activeProvider = ssl.configured ? 'sslcommerz' : bkash.configured ? 'bkash' : null
-      return { activeProvider, sslcommerz: ssl, bkash }
-    }
-  } catch {
-    // Fall back to individual status check below
-  }
-
-  const bkash = await fetchBkashStatus()
-  return {
-    ...defaultStatus,
-    activeProvider: bkash.configured ? 'bkash' : null,
-    bkash,
-  }
-}
-
-export async function createSslCommerzPaymentSession(
-  req: SslCommerzCreateSessionRequest
-): Promise<SslCommerzCreateSessionResult> {
-  const res = await fetch(`${getSslCommerzApiBaseUrl()}/create`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({
-      appointmentId: req.appointmentId,
-      customId: req.customId,
-      amount: req.amount,
-      paymentMethod: req.paymentMethod || 'bKash',
-      customerName: req.customerName,
-      customerEmail: req.customerEmail,
-      customerPhone: req.customerPhone,
-      doctorName: req.doctorName,
-      callbackOrigin: req.callbackOrigin || window.location.origin,
-      source: 'web',
-    }),
-  })
-
-  const data = (await res.json().catch(() => ({}))) as Partial<SslCommerzCreateSessionResult> & {
-    error?: string
-  }
-
-  if (!res.ok || !data.gatewayUrl || !data.tranId) {
-    throw new Error(data.error || `Failed to initialize SSLCommerz checkout (HTTP ${res.status}).`)
-  }
-
-  return {
-    provider: 'SSLCommerz',
-    sessionkey: data.sessionkey ?? null,
-    gatewayUrl: data.gatewayUrl,
-    tranId: data.tranId,
-    amount: data.amount || String(req.amount),
-    currency: data.currency || 'BDT',
-    merchantInvoiceNumber: data.merchantInvoiceNumber || req.customId || req.appointmentId,
-    mode: data.mode === 'live' ? 'live' : 'sandbox',
   }
 }
 
@@ -295,19 +160,19 @@ export async function executeBkashPaymentSession(params: {
 /**
  * Honest payment gateway interface:
  * - Never pretends a real bKash/Nagad/card charge succeeded when no gateway is configured.
- * - Slots are reserved first with payment_status = 'PENDING', then marked 'PAID' only after
- *   server-side SSLCommerz validation or bKash execution confirms the transaction.
+ * - For bKash Tokenized Checkout, slots are reserved first with payment_status = 'PENDING',
+ *   then marked 'PAID' only after server-side /api/bkash/execute verifies trxID with bKash.
  */
 export async function initiatePayment(
   req: PaymentInitiationRequest
 ): Promise<PaymentInitiationResult> {
-  if (req.method === 'bKash' || req.method === 'Nagad' || req.method === 'Visa/Mastercard') {
+  if (req.method === 'bKash') {
     return {
       gatewayConfigured: isPaymentGatewayConfigured,
       status: 'PENDING',
       transactionReference: null,
       notice:
-        `Your slot has been reserved with payment status PENDING until online checkout confirms your ${req.method} transaction.`,
+        'Your slot has been reserved with payment status PENDING until bKash Tokenized Checkout confirms your transaction.',
     }
   }
 

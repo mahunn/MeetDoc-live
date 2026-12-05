@@ -271,11 +271,27 @@ class _BookingPaymentSheetState extends State<BookingPaymentSheet> {
             const SizedBox(height: 8),
             Row(
               children: [
-                _buildMethodCard('bKash', 'bKash', const Color(0xFFD12053)),
+                _buildMethodCard(
+                  label: lang == 'bn' ? 'বিকাশ' : 'bKash',
+                  subtitle: lang == 'bn' ? 'সরাসরি পেমেন্ট' : 'Instant',
+                  value: 'bKash',
+                  brandColor: const Color(0xFFE2136E),
+                  isBkash: true,
+                ),
                 const SizedBox(width: 8),
-                _buildMethodCard('Nagad', 'Nagad', const Color(0xFFF7941D)),
+                _buildMethodCard(
+                  label: lang == 'bn' ? 'নগদ' : 'Nagad',
+                  subtitle: lang == 'bn' ? 'রিজার্ভ' : 'Reserve',
+                  value: 'Nagad',
+                  brandColor: const Color(0xFFF7941D),
+                ),
                 const SizedBox(width: 8),
-                _buildMethodCard('Card', 'Visa/Mastercard', AppColors.accent),
+                _buildMethodCard(
+                  label: 'Card',
+                  subtitle: lang == 'bn' ? 'রিজার্ভ' : 'Reserve',
+                  value: 'Visa/Mastercard',
+                  brandColor: AppColors.accent,
+                ),
               ],
             ),
             const SizedBox(height: 20),
@@ -285,6 +301,12 @@ class _BookingPaymentSheetState extends State<BookingPaymentSheet> {
               width: double.infinity,
               height: 48,
               child: FilledButton(
+                style: _selectedMethod == 'bKash'
+                    ? FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFE2136E),
+                        foregroundColor: Colors.white,
+                      )
+                    : null,
                 onPressed: _isProcessing ? null : _handleConfirm,
                 child: _isProcessing
                     ? const SizedBox(
@@ -295,12 +317,26 @@ class _BookingPaymentSheetState extends State<BookingPaymentSheet> {
                           color: Colors.white,
                         ),
                       )
-                    : Text(
-                        '${AppTranslations.get('confirmAndPay', lang)} (৳$fee)',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_selectedMethod == 'bKash') ...[
+                            const _BkashBirdIcon(size: 20, white: true),
+                            const SizedBox(width: 8),
+                          ],
+                          Text(
+                            _selectedMethod == 'bKash'
+                                ? (lang == 'bn'
+                                      ? 'বিকাশে পেমেন্ট (৳$fee)'
+                                      : 'Pay with bKash (৳$fee)')
+                                : '${AppTranslations.get('confirmAndPay', lang)} (৳$fee)',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
               ),
             ),
@@ -310,13 +346,19 @@ class _BookingPaymentSheetState extends State<BookingPaymentSheet> {
     );
   }
 
-  Widget _buildMethodCard(String label, String value, Color brandColor) {
+  Widget _buildMethodCard({
+    required String label,
+    required String subtitle,
+    required String value,
+    required Color brandColor,
+    bool isBkash = false,
+  }) {
     final isSelected = _selectedMethod == value;
     return Expanded(
       child: GestureDetector(
         onTap: () => setState(() => _selectedMethod = value),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
           decoration: BoxDecoration(
             color: isSelected
                 ? brandColor.withValues(alpha: 0.12)
@@ -325,11 +367,14 @@ class _BookingPaymentSheetState extends State<BookingPaymentSheet> {
               color: isSelected ? brandColor : AppColors.lightBorder,
               width: isSelected ? 2 : 1,
             ),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
             children: [
-              Icon(Icons.payment_rounded, color: brandColor, size: 20),
+              if (isBkash)
+                const _BkashBirdIcon(size: 22)
+              else
+                Icon(Icons.payment_rounded, color: brandColor, size: 20),
               const SizedBox(height: 4),
               Text(
                 label,
@@ -339,10 +384,82 @@ class _BookingPaymentSheetState extends State<BookingPaymentSheet> {
                   color: isSelected ? brandColor : AppColors.lightTextBody,
                 ),
               ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: isSelected
+                      ? brandColor.withValues(alpha: 0.85)
+                      : AppColors.lightTextMuted,
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _BkashBirdIcon extends StatelessWidget {
+  final double size;
+  final bool white;
+
+  const _BkashBirdIcon({this.size = 20, this.white = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(size, size * 52 / 60),
+      painter: _BkashBirdPainter(white: white),
+    );
+  }
+}
+
+class _BkashBirdPainter extends CustomPainter {
+  final bool white;
+
+  const _BkashBirdPainter({this.white = false});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / 60.0;
+    final sy = size.height / 52.0;
+
+    void poly(List<List<double>> pts, Color color) {
+      final path = Path()..moveTo(pts[0][0] * sx, pts[0][1] * sy);
+      for (var i = 1; i < pts.length; i++) {
+        path.lineTo(pts[i][0] * sx, pts[i][1] * sy);
+      }
+      path.close();
+      canvas.drawPath(path, Paint()..color = color);
+    }
+
+    final primary = white ? Colors.white : const Color(0xFFE2136E);
+    final mid = white
+        ? Colors.white.withValues(alpha: 0.88)
+        : const Color(0xFFD41166);
+    final deep = white
+        ? Colors.white.withValues(alpha: 0.72)
+        : const Color(0xFFB80E58);
+    final dark = white
+        ? Colors.white.withValues(alpha: 0.62)
+        : const Color(0xFF9A0A48);
+
+    poly([[28, 24], [6, 4], [24, 14]], primary);
+    poly([[28, 24], [24, 14], [43, 15]], mid);
+    poly([[43, 15], [56, 16], [45, 23]], primary);
+    poly([[43, 15], [45, 23], [40, 25]], dark);
+    poly([[28, 24], [43, 15], [40, 25]], mid);
+    poly([[28, 24], [40, 25], [22, 38]], primary);
+    poly([[28, 24], [22, 38], [14, 30]], deep);
+    poly([[22, 38], [14, 30], [8, 47]], primary);
+    poly([[22, 38], [34, 35], [16, 50]], dark);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BkashBirdPainter oldDelegate) =>
+      oldDelegate.white != white;
 }

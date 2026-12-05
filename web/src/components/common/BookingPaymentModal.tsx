@@ -7,17 +7,19 @@ import {
   ClockIcon,
   AlertCircleIcon,
 } from '../Icons'
+import { BkashBirdMark, BkashLogo } from './BkashLogo'
 import type { Doctor } from '../../types/doctor'
 import { useLanguage } from '../../context/useLanguage'
 import { useApp } from '../../context/AppContext'
 import {
   createBkashPaymentSession,
-  createSslCommerzPaymentSession,
-  fetchPaymentGatewaysStatus,
+  fetchBkashStatus,
   isPaymentGatewayConfigured,
-  type PaymentGatewaysStatus,
+  type BkashGatewayStatus,
 } from '../../lib/paymentGateway'
 import { formatTime12Hour } from '../../utils/scheduleUtils'
+
+const SANDBOX_TEST_WALLETS = ['01929918378', '01770618576', '01877722345', '01619777282'] as const
 
 interface BookingPaymentModalProps {
   doctor: Doctor
@@ -43,35 +45,24 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
   const [phoneNumber, setPhoneNumber] = useState(currentPatient?.phone || '')
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [gateways, setGateways] = useState<PaymentGatewaysStatus>({
-    activeProvider: null,
-    sslcommerz: {
-      provider: 'SSLCommerz',
-      configured: false,
-      settlementConfigured: false,
-      mode: 'sandbox',
-    },
-    bkash: {
-      provider: 'bKash',
-      configured: false,
-      settlementConfigured: false,
-      mode: 'sandbox',
-    },
+  const [bkashStatus, setBkashStatus] = useState<BkashGatewayStatus>({
+    provider: 'bKash',
+    configured: false,
+    settlementConfigured: false,
+    mode: 'sandbox',
   })
 
   useEffect(() => {
     let active = true
-    void fetchPaymentGatewaysStatus().then((status) => {
-      if (active) setGateways(status)
+    void fetchBkashStatus().then((status) => {
+      if (active) setBkashStatus(status)
     })
     return () => {
       active = false
     }
   }, [])
 
-  const isSslCommerzReady = gateways.sslcommerz.configured
-  const isBkashReady = !isSslCommerzReady && paymentMethod === 'bKash' && gateways.bkash.configured
-  const isOnlineCheckoutReady = isSslCommerzReady || isBkashReady
+  const isBkashReady = paymentMethod === 'bKash' && bkashStatus.configured
 
   const commonSymptoms = [
     'Fever',
@@ -108,31 +99,6 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
     setIsSubmitting(false)
 
     if (res.success && (res.customId || res.appointmentId)) {
-      if (isSslCommerzReady && res.appointmentId) {
-        try {
-          setIsSubmitting(true)
-          const checkout = await createSslCommerzPaymentSession({
-            appointmentId: res.appointmentId,
-            customId: res.customId,
-            amount: doctor.consultationFee,
-            paymentMethod,
-            customerName: currentPatient?.name || 'MeetDoc Patient',
-            customerEmail: currentPatient?.email || 'patient@meetdoc.app',
-            customerPhone: phoneNumber.trim() || currentPatient?.phone || '01700000000',
-            doctorName: doctor.name,
-            callbackOrigin: window.location.origin,
-          })
-          window.location.assign(checkout.gatewayUrl)
-          return
-        } catch (sslErr) {
-          setIsSubmitting(false)
-          setError(
-            `${sslErr instanceof Error ? sslErr.message : 'Unable to launch SSLCommerz checkout.'} ` +
-              `Your slot (${res.customId || res.appointmentId}) is reserved with payment status PENDING.`
-          )
-          return
-        }
-      }
       if (isBkashReady && res.appointmentId) {
         try {
           setIsSubmitting(true)
@@ -256,49 +222,57 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
             </div>
 
             {/* Payment gateway status notice */}
-            {isSslCommerzReady ? (
-              <div
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  backgroundColor: '#ecfdf5',
-                  border: '1px solid #34d399',
-                  color: '#065f46',
-                  fontSize: '0.8rem',
-                  display: 'flex',
-                  gap: '8px',
-                  alignItems: 'flex-start',
-                }}
-              >
-                <ShieldCheckIcon size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span>
-                  <strong>
-                    SSLCommerz Checkout ({gateways.sslcommerz.mode === 'live' ? 'Live' : 'Sandbox'}):
-                  </strong>{' '}
-                  Supports bKash, Nagad, and Visa/Mastercard. Enter any demo phone number — confirming reserves your slot and redirects you to SSLCommerz to authorize ৳{doctor.consultationFee}.
-                </span>
-              </div>
-            ) : isBkashReady ? (
-              <div
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  backgroundColor: '#fdf2f8',
-                  border: '1px solid #f472b6',
-                  color: '#9d174d',
-                  fontSize: '0.8rem',
-                  display: 'flex',
-                  gap: '8px',
-                  alignItems: 'flex-start',
-                }}
-              >
-                <ShieldCheckIcon size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span>
-                  <strong>
-                    bKash Tokenized Checkout ({gateways.bkash.mode === 'live' ? 'Live' : 'Sandbox'}):
-                  </strong>{' '}
-                  Confirming reserves your slot and redirects you to bKash to authorize ৳{doctor.consultationFee}. Your booking is marked <code>PAID</code> automatically upon verification.
-                </span>
+            {isBkashReady ? (
+              <div className="bkash-status-banner">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <BkashLogo size="sm" language={language} />
+                    <span className="bkash-mode-pill">
+                      {bkashStatus.mode === 'live'
+                        ? language === 'bn'
+                          ? 'লাইভ চেকআউট'
+                          : 'Live Checkout'
+                        : language === 'bn'
+                        ? 'স্যান্ডবক্স চেকআউট'
+                        : 'Tokenized Checkout • Sandbox'}
+                    </span>
+                  </div>
+                  <span style={{ fontSize: '0.74rem', fontWeight: 600, opacity: 0.9 }}>
+                    {language === 'bn' ? 'তাৎক্ষণিক যাচাইকরণ' : 'Instant Verification'}
+                  </span>
+                </div>
+                <div style={{ lineHeight: 1.45 }}>
+                  {language === 'bn'
+                    ? `নিশ্চিত করলে আপনার স্লট সংরক্ষিত হবে এবং ৳${doctor.consultationFee} পরিশোধের জন্য অফিসিয়াল বিকাশ পেমেন্ট পেজে নিয়ে যাওয়া হবে।`
+                    : `Confirming reserves your slot and redirects you to the official bKash gateway to authorize ৳${doctor.consultationFee}. Your appointment is marked PAID automatically upon verification.`}
+                </div>
+                {bkashStatus.mode === 'sandbox' && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '6px',
+                      paddingTop: '6px',
+                      borderTop: '1px dashed rgba(226, 19, 110, 0.28)',
+                      fontSize: '0.73rem',
+                    }}
+                  >
+                    <span style={{ fontWeight: 700 }}>Sandbox Wallets:</span>
+                    {SANDBOX_TEST_WALLETS.map((wallet) => (
+                      <button
+                        key={wallet}
+                        type="button"
+                        className="bkash-sandbox-chip"
+                        onClick={() => setPhoneNumber(wallet)}
+                        title="Click to use this official bKash sandbox test wallet"
+                      >
+                        {wallet}
+                      </button>
+                    ))}
+                    <span style={{ opacity: 0.85 }}>• OTP: 123456 • PIN: 12121</span>
+                  </div>
+                )}
               </div>
             ) : (
               !isPaymentGatewayConfigured && (
@@ -317,7 +291,18 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
                 >
                   <AlertCircleIcon size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
                   <span>
-                    <strong>Payment Gateway Not Connected:</strong> Confirming will reserve this slot in Supabase with <code>payment_status = PENDING</code>. Add your SSLCommerz (<code>SSLCZ_STORE_ID</code>, <code>SSLCZ_STORE_PASSWD</code>) or bKash credentials in Vercel Environment Variables to enable online checkout.
+                    {paymentMethod === 'bKash' ? (
+                      <>
+                        <strong>bKash Gateway Offline:</strong> Confirming will reserve this slot in Supabase with{' '}
+                        <code>payment_status = PENDING</code> until bKash credentials are connected.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Reserve Only ({paymentMethod}):</strong> Direct online checkout is currently active for{' '}
+                        <strong>bKash</strong>. Confirming with {paymentMethod} reserves your slot with{' '}
+                        <code>payment_status = PENDING</code>, and you can pay with bKash anytime from My Appointments.
+                      </>
+                    )}
                   </span>
                 </div>
               )
@@ -376,33 +361,66 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
             </div>
 
             <div>
-              <label className="form-label" style={{ fontWeight: 600 }}>
-                <CreditCardIcon size={14} style={{ marginRight: '6px' }} />
-                Preferred Payment Method
+              <label className="form-label" style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <CreditCardIcon size={14} />
+                <span>{language === 'bn' ? 'পেমেন্ট মাধ্যম নির্বাচন করুন' : 'Preferred Payment Method'}</span>
               </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                {(['bKash', 'Nagad', 'Visa/Mastercard'] as const).map((method) => (
-                  <button
-                    key={method}
-                    type="button"
-                    onClick={() => setPaymentMethod(method)}
-                    className={`filter-btn-pill ${paymentMethod === method ? 'active' : ''}`}
-                    style={{ padding: '8px', fontSize: '0.82rem', justifyContent: 'center' }}
-                  >
-                    {method}
-                  </button>
-                ))}
+              <div className="bkash-method-grid">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('bKash')}
+                  className={`payment-method-card is-bkash ${paymentMethod === 'bKash' ? 'active' : ''}`}
+                >
+                  <BkashLogo size="sm" language={language} />
+                  <span className="payment-method-sub">
+                    {bkashStatus.configured
+                      ? language === 'bn'
+                        ? 'সরাসরি পেমেন্ট'
+                        : 'Instant Checkout'
+                      : 'Reserve Slot'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('Nagad')}
+                  className={`payment-method-card ${paymentMethod === 'Nagad' ? 'active' : ''}`}
+                >
+                  <span style={{ fontWeight: 700, fontSize: '0.86rem' }}>
+                    {language === 'bn' ? 'নগদ' : 'Nagad'}
+                  </span>
+                  <span className="payment-method-sub">
+                    {language === 'bn' ? 'শুধু স্লট রিজার্ভ' : 'Reserve Only'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('Visa/Mastercard')}
+                  className={`payment-method-card ${paymentMethod === 'Visa/Mastercard' ? 'active' : ''}`}
+                >
+                  <span style={{ fontWeight: 700, fontSize: '0.84rem' }}>Visa / Card</span>
+                  <span className="payment-method-sub">
+                    {language === 'bn' ? 'শুধু স্লট রিজার্ভ' : 'Reserve Only'}
+                  </span>
+                </button>
               </div>
             </div>
 
             <div>
               <label className="form-label" style={{ fontWeight: 600 }}>
-                Contact / Wallet Phone Number
+                {paymentMethod === 'bKash'
+                  ? language === 'bn'
+                    ? 'বিকাশ ওয়ালেট / মোবাইল নম্বর'
+                    : 'bKash Wallet / Contact Number'
+                  : language === 'bn'
+                  ? 'যোগাযোগ / মোবাইল নম্বর'
+                  : 'Contact / Wallet Phone Number'}
               </label>
               <input
                 type="tel"
                 className="form-input"
-                placeholder="017XXXXXXXX (any demo number)"
+                placeholder="01XXXXXXXXX"
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
               />
@@ -426,22 +444,29 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
 
           <div className="modal-footer">
             <button type="button" className="btn btn-secondary" onClick={onClose} disabled={isSubmitting}>
-              Cancel
+              {language === 'bn' ? 'বাতিল' : 'Cancel'}
             </button>
-            <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-              {isSubmitting
-                ? isSslCommerzReady
-                  ? 'Redirecting to SSLCommerz...'
+            <button
+              type="submit"
+              className={isBkashReady ? 'btn btn-bkash' : 'btn btn-primary'}
+              disabled={isSubmitting}
+            >
+              {isBkashReady && <BkashBirdMark size={18} tone="white" />}
+              <span>
+                {isSubmitting
+                  ? isBkashReady
+                    ? language === 'bn'
+                      ? 'বিকাশে রিডাইরেক্ট হচ্ছে...'
+                      : 'Redirecting to bKash...'
+                    : 'Booking in Supabase...'
                   : isBkashReady
-                  ? 'Redirecting to bKash...'
-                  : 'Booking in Supabase...'
-                : isSslCommerzReady
-                ? `Pay with ${paymentMethod} (${doctor.currency}${doctor.consultationFee})`
-                : isBkashReady
-                ? `Pay with bKash (${doctor.currency}${doctor.consultationFee})`
-                : isOnlineCheckoutReady || isPaymentGatewayConfigured
-                ? `Pay & Book (${doctor.currency}${doctor.consultationFee})`
-                : `Reserve Slot (Pending Payment)`}
+                  ? language === 'bn'
+                    ? `বিকাশে পেমেন্ট (${doctor.currency}${doctor.consultationFee})`
+                    : `Pay with bKash (${doctor.currency}${doctor.consultationFee})`
+                  : isPaymentGatewayConfigured
+                  ? `Pay & Book (${doctor.currency}${doctor.consultationFee})`
+                  : `Reserve Slot (Pending Payment)`}
+              </span>
             </button>
           </div>
         </form>

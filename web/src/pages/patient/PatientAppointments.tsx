@@ -13,13 +13,10 @@ import {
 } from '../../components/Icons'
 import { StatusBadge } from '../../components/common/StatusBadge'
 import { SlotPicker7Day } from '../../components/common/SlotPicker7Day'
+import { BkashBirdMark } from '../../components/common/BkashLogo'
 import { useLanguage } from '../../context/useLanguage'
 import { useApp } from '../../context/AppContext'
-import {
-  createBkashPaymentSession,
-  createSslCommerzPaymentSession,
-  fetchPaymentGatewaysStatus,
-} from '../../lib/paymentGateway'
+import { createBkashPaymentSession, fetchBkashStatus } from '../../lib/paymentGateway'
 import type { Appointment } from '../../types/models'
 
 export const PatientAppointments = () => {
@@ -47,39 +44,24 @@ export const PatientAppointments = () => {
 
   // Demo Clock Simulator: Allows evaluating the 10-minute "Join Call" active window anytime
   const [demoForceActiveCallWindow, setDemoForceActiveCallWindow] = useState(false)
-  const [activePaymentProvider, setActivePaymentProvider] = useState<'sslcommerz' | 'bkash' | null>(null)
+  const [bkashReady, setBkashReady] = useState(false)
   const [payingAptId, setPayingAptId] = useState<string | null>(null)
   const [paymentActionError, setPaymentActionError] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
-    void fetchPaymentGatewaysStatus().then((status) => {
-      if (active) setActivePaymentProvider(status.activeProvider)
+    void fetchBkashStatus().then((s) => {
+      if (active) setBkashReady(s.configured)
     })
     return () => {
       active = false
     }
   }, [])
 
-  const handlePayNow = async (apt: Appointment) => {
+  const handlePayWithBkash = async (apt: Appointment) => {
     setPaymentActionError(null)
     setPayingAptId(apt.id)
     try {
-      if (activePaymentProvider === 'sslcommerz') {
-        const checkout = await createSslCommerzPaymentSession({
-          appointmentId: apt.id,
-          customId: apt.customId,
-          amount: apt.consultationFee,
-          paymentMethod: 'bKash',
-          customerName: currentPatient?.name || 'MeetDoc Patient',
-          customerEmail: currentPatient?.email || 'patient@meetdoc.app',
-          customerPhone: currentPatient?.phone || '01700000000',
-          doctorName: apt.doctorName,
-          callbackOrigin: window.location.origin,
-        })
-        window.location.assign(checkout.gatewayUrl)
-        return
-      }
       const checkout = await createBkashPaymentSession({
         appointmentId: apt.id,
         customId: apt.customId,
@@ -91,7 +73,7 @@ export const PatientAppointments = () => {
     } catch (err) {
       setPayingAptId(null)
       setPaymentActionError(
-        err instanceof Error ? err.message : 'Unable to launch online checkout right now.'
+        err instanceof Error ? err.message : 'Unable to launch bKash checkout right now.'
       )
     }
   }
@@ -382,31 +364,30 @@ export const PatientAppointments = () => {
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                          {activePaymentProvider &&
+                          {bkashReady &&
                             apt.paymentStatus === 'PENDING' &&
                             (apt.status === 'UPCOMING' || apt.status === 'RESCHEDULED') && (
                               <button
                                 type="button"
-                                className="btn btn-primary"
+                                className="btn btn-bkash"
                                 disabled={payingAptId === apt.id}
-                                onClick={() => void handlePayNow(apt)}
+                                onClick={() => void handlePayWithBkash(apt)}
                                 style={{
-                                  padding: '6px 10px',
+                                  padding: '6px 11px',
                                   fontSize: '0.78rem',
-                                  background:
-                                    activePaymentProvider === 'sslcommerz' ? '#0f766e' : '#e2136e',
-                                  boxShadow: 'none',
+                                  gap: '6px',
                                 }}
                               >
-                                {payingAptId === apt.id
-                                  ? 'Redirecting...'
-                                  : activePaymentProvider === 'sslcommerz'
-                                  ? language === 'bn'
-                                    ? 'এখনই পেমেন্ট'
-                                    : 'Pay Now'
-                                  : language === 'bn'
-                                  ? 'বিকাশে পেমেন্ট'
-                                  : 'Pay with bKash'}
+                                <BkashBirdMark size={15} tone="white" />
+                                <span>
+                                  {payingAptId === apt.id
+                                    ? language === 'bn'
+                                      ? 'রিডাইরেক্ট হচ্ছে...'
+                                      : 'Redirecting...'
+                                    : language === 'bn'
+                                    ? 'বিকাশে পেমেন্ট'
+                                    : 'Pay with bKash'}
+                                </span>
                               </button>
                             )}
                           {/* Join Call button: active if start time within 10 min window */}
@@ -582,6 +563,28 @@ export const PatientAppointments = () => {
               )}
             </div>
             <div className="modal-footer">
+              {bkashReady &&
+                selectedAppointment.paymentStatus === 'PENDING' &&
+                (selectedAppointment.status === 'UPCOMING' ||
+                  selectedAppointment.status === 'RESCHEDULED') && (
+                  <button
+                    type="button"
+                    className="btn btn-bkash"
+                    disabled={payingAptId === selectedAppointment.id}
+                    onClick={() => void handlePayWithBkash(selectedAppointment)}
+                  >
+                    <BkashBirdMark size={17} tone="white" />
+                    <span>
+                      {payingAptId === selectedAppointment.id
+                        ? language === 'bn'
+                          ? 'রিডাইরেক্ট হচ্ছে...'
+                          : 'Redirecting to bKash...'
+                        : language === 'bn'
+                        ? `বিকাশে পেমেন্ট (৳${selectedAppointment.consultationFee})`
+                        : `Pay with bKash (৳${selectedAppointment.consultationFee})`}
+                    </span>
+                  </button>
+                )}
               <button type="button" className="btn btn-secondary" onClick={() => setSelectedAppointment(null)}>
                 {language === 'bn' ? 'বন্ধ করুন' : 'Close'}
               </button>

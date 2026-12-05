@@ -692,5 +692,182 @@
   .modal-footer {
     padding: 1rem;
   }
+  .bkash-method-grid {
+    grid-template-columns: 1fr;
+  }
 }
+
+/* ==========================================================================
+   bKash Branded Checkout & Payment Controls
+   ========================================================================== */
+.btn-bkash {
+  background: linear-gradient(135deg, #e2136e 0%, #c80f60 100%);
+  color: #ffffff;
+  border: 1px solid #c80f60;
+  box-shadow: 0 6px 16px -4px rgba(226, 19, 110, 0.42);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 700;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.btn-bkash:hover:not(:disabled) {
+  background: linear-gradient(135deg, #d11064 0%, #b30c55 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 20px -6px rgba(226, 19, 110, 0.55);
+  transform: translateY(-1px);
+}
+
+.btn-bkash:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.bkash-method-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.payment-method-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 1.5px solid var(--color-border);
+  background: var(--color-bg-card);
+  color: var(--color-text-body);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.payment-method-card:hover {
+  border-color: var(--color-border-hover);
+  background: var(--color-bg-card-alt);
+}
+
+.payment-method-card.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  box-shadow: 0 0 0 2px rgba(73, 127, 6, 0.12);
+}
+
+.payment-method-card.is-bkash.active {
+  border-color: #e2136e;
+  background: #fff1f7;
+  color: #9d174d;
+  box-shadow: 0 0 0 2px rgba(226, 19, 110, 0.15);
+}
+
+[data-theme="dark"] .payment-method-card.is-bkash.active {
+  background: rgba(226, 19, 110, 0.16);
+  color: #f9a8d4;
+}
+
+.payment-method-sub {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  letter-spacing: 0.01em;
+}
+
+.payment-method-card.is-bkash.active .payment-method-sub {
+  color: #be185d;
+}
+
+[data-theme="dark"] .payment-method-card.is-bkash.active .payment-method-sub {
+  color: #fbcfe8;
+}
+
+.bkash-status-banner {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff1f7 0%, #fdf2f8 100%);
+  border: 1px solid #f472b6;
+  color: #831843;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-theme="dark"] .bkash-status-banner {
+  background: rgba(226, 19, 110, 0.13);
+  border-color: rgba(244, 114, 182, 0.45);
+  color: #fce7f3;
+}
+
+.bkash-sandbox-chip {
+  padding: 2px 8px;
+  border-radius: 9999px;
+  border: 1px solid rgba(226, 19, 110, 0.35);
+  background: rgba(255, 255, 255, 0.8);
+  color: #9d174d;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.bkash-sandbox-chip:hover {
+  background: #e2136e;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .bkash-sandbox-chip {
+  background: rgba(226, 19, 110, 0.2);
+  color: #fbcfe8;
+}
+
+.bkash-callback-brand-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.bkash-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #fff1f7;
+  color: #be185d;
+  border: 1px solid #f9a8d4;
+}
+
+[data-theme="dark"] .bkash-mode-pill {
+  background: rgba(226, 19, 110, 0.2);
+  color: #fbcfe8;
+  border-color: rgba(244, 114, 182, 0.4);
+}
+
+.bkash-receipt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--color-border);
+}
+
+.bkash-receipt-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
 

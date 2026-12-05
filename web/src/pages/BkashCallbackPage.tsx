@@ -1,33 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircleIcon, AlertCircleIcon, ClockIcon, ArrowRightIcon } from '../components/Icons'
-import { executeBkashPaymentSession } from '../lib/paymentGateway'
+import { BkashBirdMark, BkashLogo } from '../components/common/BkashLogo'
+import { createBkashPaymentSession, executeBkashPaymentSession } from '../lib/paymentGateway'
 import { useApp } from '../context/AppContext'
+import { useLanguage } from '../context/useLanguage'
 
 type CallbackViewState =
   | { kind: 'verifying' }
   | {
       kind: 'success'
-      providerLabel: string
-      method?: string
       trxID: string
       amount?: string
       customId?: string
       settled: boolean
       settlementNotice?: string | null
     }
-  | { kind: 'cancelled'; providerLabel: string; customId?: string; message: string }
-  | { kind: 'error'; providerLabel: string; customId?: string; message: string }
+  | { kind: 'cancelled'; customId?: string; message: string }
+  | { kind: 'error'; customId?: string; message: string }
 
 export const BkashCallbackPage = () => {
   const [searchParams] = useSearchParams()
-  const { refreshAllData } = useApp()
+  const { refreshAllData, currentPatient } = useApp()
+  const { language } = useLanguage()
   const executedRef = useRef(false)
-  const refreshedRef = useRef(false)
-
-  const provider = (searchParams.get('provider') || 'bkash').toLowerCase()
-  const isSslCommerz = provider === 'sslcommerz'
-  const providerLabel = isSslCommerz ? 'SSLCommerz' : 'bKash'
 
   const paymentID = searchParams.get('paymentID') || ''
   const status = (searchParams.get('status') || '').toLowerCase()
@@ -35,68 +31,48 @@ export const BkashCallbackPage = () => {
   const customId = searchParams.get('customId') || undefined
   const existingTrxId = searchParams.get('trxID') || ''
   const queryAmount = searchParams.get('amount') || undefined
-  const queryMethod = searchParams.get('method') || undefined
-  const querySettled = searchParams.get('settled')
-  const querySettlementNotice = searchParams.get('settlementNotice')
   const queryMessage = searchParams.get('message') || ''
+
+  const [copiedTrx, setCopiedTrx] = useState(false)
+  const [isRetrying, setIsRetrying] = useState(false)
+  const [retryError, setRetryError] = useState<string | null>(null)
 
   const [viewState, setViewState] = useState<CallbackViewState>(() => {
     if (existingTrxId && status === 'success') {
       return {
         kind: 'success',
-        providerLabel,
-        method: queryMethod || (isSslCommerz ? 'Online Payment' : 'bKash'),
         trxID: existingTrxId,
         amount: queryAmount,
         customId,
-        settled: querySettled !== 'false',
-        settlementNotice: querySettlementNotice,
+        settled: true,
       }
     }
     if (status === 'cancel' || status === 'cancelled') {
       return {
         kind: 'cancelled',
-        providerLabel,
         customId,
-        message: `You cancelled the ${providerLabel} checkout. Your appointment slot remains reserved with payment status PENDING.`,
+        message:
+          'You cancelled the bKash checkout. Your appointment slot remains reserved with payment status PENDING.',
       }
     }
     if (status === 'failure' || status === 'failed') {
       return {
         kind: 'error',
-        providerLabel,
         customId,
         message:
           queryMessage ||
-          `${providerLabel} could not authorize the payment. Your appointment slot remains reserved with payment status PENDING.`,
-      }
-    }
-    if (isSslCommerz) {
-      return {
-        kind: 'error',
-        providerLabel,
-        customId,
-        message: queryMessage || 'Missing SSLCommerz transaction confirmation details.',
+          'bKash could not authorize the payment. Your appointment slot remains reserved with payment status PENDING.',
       }
     }
     if (!paymentID) {
       return {
         kind: 'error',
-        providerLabel,
         customId,
         message: 'Missing bKash paymentID in callback URL.',
       }
     }
     return { kind: 'verifying' }
   })
-
-  // Refresh Supabase state on pre-settled server callbacks (e.g., SSLCommerz server-to-server validation)
-  useEffect(() => {
-    if (viewState.kind === 'success' && !refreshedRef.current) {
-      refreshedRef.current = true
-      void refreshAllData()
-    }
-  }, [refreshAllData, viewState.kind])
 
   useEffect(() => {
     if (viewState.kind !== 'verifying' || executedRef.current) return
@@ -108,14 +84,11 @@ export const BkashCallbackPage = () => {
           paymentID,
           appointmentId: appointmentId || undefined,
         })
-        refreshedRef.current = true
         await refreshAllData()
         setViewState({
           kind: 'success',
-          providerLabel: 'bKash',
-          method: 'bKash',
           trxID: res.trxID,
-          amount: res.amount,
+          amount: res.amount || queryAmount,
           customId: customId || res.merchantInvoiceNumber || undefined,
           settled: res.settled,
           settlementNotice: res.settlementNotice,
@@ -123,7 +96,6 @@ export const BkashCallbackPage = () => {
       } catch (err) {
         setViewState({
           kind: 'error',
-          providerLabel: 'bKash',
           customId,
           message:
             err instanceof Error
@@ -132,20 +104,61 @@ export const BkashCallbackPage = () => {
         })
       }
     })()
-  }, [appointmentId, customId, paymentID, refreshAllData, viewState.kind])
+  }, [appointmentId, customId, paymentID, queryAmount, refreshAllData, viewState.kind])
+
+  const handleCopyTrx = async (trxID: string) => {
+    try {
+      await navigator.clipboard.writeText(trxID)
+      setCopiedTrx(true)
+      window.setTimeout(() => setCopiedTrx(false), 1800)
+    } catch {
+      // Clipboard unavailable in insecure contexts
+    }
+  }
+
+  const handleRetryPayment = async () => {
+    if (!appointmentId) return
+    setRetryError(null)
+    setIsRetrying(true)
+    try {
+      const checkout = await createBkashPaymentSession({
+        appointmentId,
+        customId,
+        amount: queryAmount ? Number(queryAmount) : 1,
+        payerReference: currentPatient?.phone || undefined,
+        callbackOrigin: window.location.origin,
+      })
+      window.location.assign(checkout.bkashURL)
+    } catch (err) {
+      setIsRetrying(false)
+      setRetryError(
+        err instanceof Error ? err.message : 'Unable to start a new bKash checkout session.'
+      )
+    }
+  }
 
   return (
     <div className="auth-page-wrapper">
       <div className="container auth-container">
-        <div className="auth-card" style={{ maxWidth: '500px', padding: '32px 26px', textAlign: 'center' }}>
+        <div className="auth-card" style={{ maxWidth: '520px', padding: '28px 26px', textAlign: 'center' }}>
+          {/* Branded bKash Header */}
+          <div className="bkash-callback-brand-bar">
+            <BkashLogo size="md" language={language} />
+            <span className="bkash-mode-pill">Tokenized Checkout</span>
+          </div>
+
           {viewState.kind === 'verifying' && (
             <>
-              <div className="auth-modal-icon-wrap" style={{ background: '#fdf2f8', color: '#be185d' }}>
+              <div className="auth-modal-icon-wrap" style={{ background: '#fff1f7', color: '#e2136e' }}>
                 <ClockIcon size={26} />
               </div>
-              <h1 className="auth-heading">Verifying {providerLabel} Payment...</h1>
+              <h1 className="auth-heading">
+                {language === 'bn' ? 'বিকাশ পেমেন্ট যাচাই হচ্ছে...' : 'Verifying bKash Payment...'}
+              </h1>
               <p className="auth-subheading" style={{ marginTop: '8px' }}>
-                Confirming your transaction and updating your MeetDoc appointment ledger. Please do not close this tab.
+                {language === 'bn'
+                  ? 'বিকাশ থেকে আপনার লেনদেন নিশ্চিত করা হচ্ছে এবং অ্যাপয়েন্টমেন্ট আপডেট হচ্ছে। অনুগ্রহ করে ট্যাবটি বন্ধ করবেন না।'
+                  : 'Confirming your transaction with bKash and updating your MeetDoc appointment ledger. Please do not close this tab.'}
               </p>
             </>
           )}
@@ -155,9 +168,13 @@ export const BkashCallbackPage = () => {
               <div className="auth-modal-icon-wrap" style={{ background: '#dcfce7', color: '#15803d' }}>
                 <CheckCircleIcon size={28} />
               </div>
-              <h1 className="auth-heading">{viewState.providerLabel} Payment Confirmed</h1>
+              <h1 className="auth-heading">
+                {language === 'bn' ? 'বিকাশ পেমেন্ট সম্পন্ন হয়েছে' : 'bKash Payment Confirmed'}
+              </h1>
               <p className="auth-subheading" style={{ marginTop: '8px', marginBottom: '18px' }}>
-                Your consultation payment has been verified by {viewState.providerLabel}.
+                {language === 'bn'
+                  ? 'আপনার কনসালটেশন ফি বিকাশের মাধ্যমে সফলভাবে পরিশোধ হয়েছে।'
+                  : 'Your consultation payment has been verified by bKash.'}
               </p>
               <div
                 style={{
@@ -167,44 +184,53 @@ export const BkashCallbackPage = () => {
                   borderRadius: '14px',
                   padding: '14px 16px',
                   marginBottom: '20px',
-                  fontSize: '0.88rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
+                  fontSize: '0.86rem',
                 }}
               >
-                <div>
-                  <strong>Transaction Ref (TrxID):</strong> <code>{viewState.trxID}</code>
+                <div className="bkash-receipt-row">
+                  <span style={{ color: 'var(--color-text-muted)' }}>Payment Method</span>
+                  <BkashLogo size="sm" language={language} />
                 </div>
-                {viewState.method && (
-                  <div>
-                    <strong>Payment Method:</strong> {viewState.method}
-                  </div>
-                )}
+                <div className="bkash-receipt-row">
+                  <span style={{ color: 'var(--color-text-muted)' }}>bKash TrxID</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <code style={{ fontWeight: 700, fontSize: '0.86rem' }}>{viewState.trxID}</code>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyTrx(viewState.trxID)}
+                      className="bkash-sandbox-chip"
+                      style={{ fontFamily: 'inherit', fontSize: '0.7rem' }}
+                    >
+                      {copiedTrx ? 'Copied' : 'Copy'}
+                    </button>
+                  </span>
+                </div>
                 {viewState.customId && (
-                  <div>
-                    <strong>Appointment Ref:</strong> {viewState.customId}
+                  <div className="bkash-receipt-row">
+                    <span style={{ color: 'var(--color-text-muted)' }}>Appointment Ref</span>
+                    <strong>{viewState.customId}</strong>
                   </div>
                 )}
                 {viewState.amount && (
-                  <div>
-                    <strong>Amount Paid:</strong> ৳{viewState.amount} BDT
+                  <div className="bkash-receipt-row">
+                    <span style={{ color: 'var(--color-text-muted)' }}>Amount Paid</span>
+                    <strong style={{ color: '#e2136e', fontSize: '0.96rem' }}>৳{viewState.amount} BDT</strong>
                   </div>
                 )}
-                <div>
-                  <strong>Ledger Status:</strong>{' '}
-                  {viewState.settled
-                    ? 'PAID (Verified in Supabase)'
-                    : `Verified with ${viewState.providerLabel} (Pending server settlement)`}
+                <div className="bkash-receipt-row">
+                  <span style={{ color: 'var(--color-text-muted)' }}>Ledger Status</span>
+                  <strong style={{ color: viewState.settled ? '#15803d' : '#b45309' }}>
+                    {viewState.settled ? 'PAID (Verified in Supabase)' : 'Verified (Pending Settlement)'}
+                  </strong>
                 </div>
                 {!viewState.settled && viewState.settlementNotice && (
-                  <div style={{ color: '#92400e', fontSize: '0.8rem', marginTop: '4px' }}>
+                  <div style={{ color: '#92400e', fontSize: '0.78rem', marginTop: '8px' }}>
                     {viewState.settlementNotice}
                   </div>
                 )}
               </div>
               <Link to="/patient/appointments" className="btn btn-primary w-full">
-                <span>View My Appointments</span>
+                <span>{language === 'bn' ? 'আমার অ্যাপয়েন্টমেন্ট দেখুন' : 'View My Appointments'}</span>
                 <ArrowRightIcon size={16} />
               </Link>
             </>
@@ -217,19 +243,74 @@ export const BkashCallbackPage = () => {
               </div>
               <h1 className="auth-heading">
                 {viewState.kind === 'cancelled'
-                  ? `${viewState.providerLabel} Payment Cancelled`
-                  : 'Payment Verification Issue'}
+                  ? language === 'bn'
+                    ? 'বিকাশ পেমেন্ট বাতিল করা হয়েছে'
+                    : 'bKash Payment Cancelled'
+                  : language === 'bn'
+                  ? 'বিকাশ পেমেন্ট সম্পন্ন হয়নি'
+                  : 'bKash Payment Not Completed'}
               </h1>
-              <p className="auth-subheading" style={{ marginTop: '8px', marginBottom: '20px' }}>
+              <p className="auth-subheading" style={{ marginTop: '8px', marginBottom: '16px' }}>
                 {viewState.message}
               </p>
+
+              {viewState.kind === 'error' && (
+                <div
+                  className="bkash-status-banner"
+                  style={{ textAlign: 'left', marginBottom: '16px', fontSize: '0.77rem' }}
+                >
+                  <div>
+                    <strong>Sandbox Tip:</strong> If bKash reported a locked public wallet, retry with another official
+                    test wallet (<code>01929918378</code>, <code>01770618576</code>, <code>01877722345</code>, or{' '}
+                    <code>01619777282</code> — OTP <code>123456</code>, PIN <code>12121</code>).
+                  </div>
+                </div>
+              )}
+
+              {retryError && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '8px',
+                    backgroundColor: '#fee2e2',
+                    border: '1px solid #fca5a5',
+                    color: '#991b1b',
+                    fontSize: '0.82rem',
+                    marginBottom: '14px',
+                    textAlign: 'left',
+                  }}
+                >
+                  {retryError}
+                </div>
+              )}
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {appointmentId && (
+                  <button
+                    type="button"
+                    className="btn btn-bkash w-full"
+                    disabled={isRetrying}
+                    onClick={() => void handleRetryPayment()}
+                  >
+                    <BkashBirdMark size={18} tone="white" />
+                    <span>
+                      {isRetrying
+                        ? language === 'bn'
+                          ? 'বিকাশে রিডাইরেক্ট হচ্ছে...'
+                          : 'Launching bKash Checkout...'
+                        : language === 'bn'
+                        ? 'আবার বিকাশে চেষ্টা করুন'
+                        : 'Retry Payment with bKash'}
+                    </span>
+                  </button>
+                )}
                 <Link to="/patient/appointments" className="btn btn-primary w-full">
-                  <span>Go to My Appointments</span>
+                  <span>{language === 'bn' ? 'আমার অ্যাপয়েন্টমেন্টে যান' : 'Go to My Appointments'}</span>
                   <ArrowRightIcon size={16} />
                 </Link>
                 <Link to="/doctors" className="btn btn-secondary w-full">
-                  <span>Browse Doctors</span>
+                  <span>{language === 'bn' ? 'চিকিৎসক খুঁজুন' : 'Browse Doctors'}</span>
                 </Link>
               </div>
             </>
