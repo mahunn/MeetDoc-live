@@ -3,8 +3,11 @@ import {
   createBkashCheckout,
   executeBkashCheckout,
   fetchAuthoritativeAppointment,
+  generateSandboxPaymentId,
+  generateSandboxTrxId,
   getBkashConfig,
   settleAppointmentInSupabase,
+  validateSandboxCredentials,
 } from './bkashClient.mjs'
 
 export function createPaymentsApp({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
@@ -86,6 +89,33 @@ export function createPaymentsApp({ env = process.env, fetchImpl = globalThis.fe
         callbackURL = `${origin}/payment/bkash/callback?${query.toString()}`
       }
 
+      if (config.useCustomSandbox) {
+        const numericAmount = Number(authoritativeAmount)
+        if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+          res.status(400).json({ error: 'Invalid payment amount.' })
+          return
+        }
+        const paymentID = generateSandboxPaymentId()
+        const checkoutParams = new URLSearchParams()
+        checkoutParams.set('paymentID', paymentID)
+        if (appointmentId) checkoutParams.set('appointmentId', String(appointmentId))
+        if (invoiceNumber) checkoutParams.set('customId', String(invoiceNumber))
+        checkoutParams.set('amount', String(numericAmount))
+        if (payerReference) checkoutParams.set('phone', String(payerReference))
+        checkoutParams.set('source', source === 'mobile' ? 'mobile' : 'web')
+
+        res.json({
+          success: true,
+          paymentID,
+          bkashURL: `${origin}/payment/bkash/checkout?${checkoutParams.toString()}`,
+          amount: String(numericAmount),
+          currency: 'BDT',
+          merchantInvoiceNumber: invoiceNumber,
+          mode: 'sandbox',
+        })
+        return
+      }
+
       const checkout = await createBkashCheckout(
         config,
         {
@@ -104,6 +134,69 @@ export function createPaymentsApp({ env = process.env, fetchImpl = globalThis.fe
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Failed to create bKash checkout session.',
+      })
+    }
+  })
+
+  router.post('/sandbox/confirm', async (req, res) => {
+    try {
+      const config = getBkashConfig(env)
+      if (!config.useCustomSandbox) {
+        res.status(403).json({ error: 'Sandbox checkout confirmation is disabled in live mode.' })
+        return
+      }
+
+      const { paymentID, appointmentId, customId, walletNumber, otp, pin } = req.body || {}
+      const check = validateSandboxCredentials(config, { walletNumber, otp, pin })
+      if (!check.valid) {
+        res.status(400).json({ success: false, error: check.error })
+        return
+      }
+
+      let amount = null
+      let invoiceNumber = customId || null
+
+      if (appointmentId && config.supabaseSettlementConfigured) {
+        const apt = await fetchAuthoritativeAppointment(config, appointmentId, fetchImpl)
+        if (apt.payment_status === 'PAID') {
+          res.status(409).json({ success: false, error: 'This appointment has already been paid.' })
+          return
+        }
+        amount = String(apt.consultation_fee)
+        if (apt.custom_id) invoiceNumber = apt.custom_id
+      }
+
+      const trxID = generateSandboxTrxId()
+      const settlement = await settleAppointmentInSupabase(
+        config,
+        { appointmentId, trxID, paymentMethod: 'bKash' },
+        fetchImpl
+      )
+
+      const mobileParams = new URLSearchParams()
+      mobileParams.set('status', 'success')
+      mobileParams.set('trxID', trxID)
+      if (paymentID) mobileParams.set('paymentID', String(paymentID))
+      if (appointmentId) mobileParams.set('appointmentId', String(appointmentId))
+      if (invoiceNumber) mobileParams.set('customId', String(invoiceNumber))
+
+      res.json({
+        success: true,
+        status: 'PAID',
+        paymentID: paymentID || generateSandboxPaymentId(),
+        trxID,
+        amount,
+        currency: 'BDT',
+        merchantInvoiceNumber: invoiceNumber,
+        customerMsisdn: check.walletNumber,
+        settled: settlement.settled,
+        settlementNotice: settlement.reason || null,
+        mobileRedirectUrl: `${config.mobileDeepLinkCallback}?${mobileParams.toString()}`,
+      })
+    } catch (err) {
+      res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : 'Failed to confirm sandbox bKash payment.',
       })
     }
   })

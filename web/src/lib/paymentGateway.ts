@@ -157,6 +157,46 @@ export async function executeBkashPaymentSession(params: {
   }
 }
 
+export interface BkashSandboxConfirmResult extends BkashExecuteResult {
+  mobileRedirectUrl?: string | null
+}
+
+export async function confirmBkashSandboxPayment(params: {
+  paymentID: string
+  appointmentId?: string
+  customId?: string
+  walletNumber: string
+  otp: string
+  pin: string
+}): Promise<BkashSandboxConfirmResult> {
+  const res = await fetch(`${getBkashApiBaseUrl()}/sandbox/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(params),
+  })
+
+  const data = (await res.json().catch(() => ({}))) as Partial<BkashSandboxConfirmResult> & {
+    error?: string
+  }
+
+  if (!res.ok || !data.success || !data.trxID) {
+    throw new Error(data.error || `bKash sandbox payment failed (HTTP ${res.status}).`)
+  }
+
+  return {
+    success: true,
+    status: 'PAID',
+    paymentID: data.paymentID || params.paymentID,
+    trxID: data.trxID,
+    amount: data.amount,
+    currency: data.currency || 'BDT',
+    merchantInvoiceNumber: data.merchantInvoiceNumber ?? params.customId ?? null,
+    settled: Boolean(data.settled),
+    settlementNotice: data.settlementNotice ?? null,
+    mobileRedirectUrl: data.mobileRedirectUrl ?? null,
+  }
+}
+
 /**
  * Honest payment gateway interface:
  * - Never pretends a real bKash/Nagad/card charge succeeded when no gateway is configured.

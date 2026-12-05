@@ -14,6 +14,7 @@ import { FaqPage } from './pages/FaqPage'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { BkashCallbackPage } from './pages/BkashCallbackPage'
+import { BkashCheckoutPage } from './pages/BkashCheckoutPage'
 
 // Patient Pages
 import { PatientDashboard } from './pages/patient/PatientDashboard'
@@ -66,6 +67,7 @@ function App() {
                 <Route path="login" element={<LoginPage />} />
                 <Route path="register" element={<RegisterPage />} />
                 <Route path="payment/bkash/callback" element={<BkashCallbackPage />} />
+                <Route path="payment/bkash/checkout" element={<BkashCheckoutPage />} />
               </Route>
 
               {/* Patient Dashboard Routes (Authenticated Patient Only) */}
