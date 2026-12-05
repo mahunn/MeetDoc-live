@@ -407,59 +407,32 @@ class _BkashBirdIcon extends StatelessWidget {
   final double size;
   final bool white;
 
-  const _BkashBirdIcon({this.size = 20, this.white = false});
+  const _BkashBirdIcon({this.size = 22, this.white = false});
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size(size, size * 52 / 60),
-      painter: _BkashBirdPainter(white: white),
+    final radius = (size * 0.24).clamp(4.0, 10.0);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: white
+              ? Colors.white.withValues(alpha: 0.55)
+              : const Color(0xFFE2136E).withValues(alpha: 0.2),
+          width: white ? 1.3 : 1,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius - 1),
+        child: Image.asset(
+          'assets/images/bkash-logo.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+        ),
+      ),
     );
   }
-}
-
-class _BkashBirdPainter extends CustomPainter {
-  final bool white;
-
-  const _BkashBirdPainter({this.white = false});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final sx = size.width / 60.0;
-    final sy = size.height / 52.0;
-
-    void poly(List<List<double>> pts, Color color) {
-      final path = Path()..moveTo(pts[0][0] * sx, pts[0][1] * sy);
-      for (var i = 1; i < pts.length; i++) {
-        path.lineTo(pts[i][0] * sx, pts[i][1] * sy);
-      }
-      path.close();
-      canvas.drawPath(path, Paint()..color = color);
-    }
-
-    final primary = white ? Colors.white : const Color(0xFFE2136E);
-    final mid = white
-        ? Colors.white.withValues(alpha: 0.88)
-        : const Color(0xFFD41166);
-    final deep = white
-        ? Colors.white.withValues(alpha: 0.72)
-        : const Color(0xFFB80E58);
-    final dark = white
-        ? Colors.white.withValues(alpha: 0.62)
-        : const Color(0xFF9A0A48);
-
-    poly([[28, 24], [6, 4], [24, 14]], primary);
-    poly([[28, 24], [24, 14], [43, 15]], mid);
-    poly([[43, 15], [56, 16], [45, 23]], primary);
-    poly([[43, 15], [45, 23], [40, 25]], dark);
-    poly([[28, 24], [43, 15], [40, 25]], mid);
-    poly([[28, 24], [40, 25], [22, 38]], primary);
-    poly([[28, 24], [22, 38], [14, 30]], deep);
-    poly([[22, 38], [14, 30], [8, 47]], primary);
-    poly([[22, 38], [34, 35], [16, 50]], dark);
-  }
-
-  @override
-  bool shouldRepaint(covariant _BkashBirdPainter oldDelegate) =>
-      oldDelegate.white != white;
 }

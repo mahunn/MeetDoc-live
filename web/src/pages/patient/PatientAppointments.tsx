@@ -13,7 +13,7 @@ import {
 } from '../../components/Icons'
 import { StatusBadge } from '../../components/common/StatusBadge'
 import { SlotPicker7Day } from '../../components/common/SlotPicker7Day'
-import { BkashBirdMark } from '../../components/common/BkashLogo'
+import { BkashBirdMark, BkashLogo } from '../../components/common/BkashLogo'
 import { useLanguage } from '../../context/useLanguage'
 import { useApp } from '../../context/AppContext'
 import { createBkashPaymentSession, fetchBkashStatus, type BkashPaymentPurpose } from '../../lib/paymentGateway'
@@ -702,12 +702,34 @@ export const PatientAppointments = () => {
             </div>
 
             <div className="modal-body">
+              {/* Reschedule bKash fee summary */}
+              {bkashReady && (
+                <div className="reschedule-bkash-box">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <BkashLogo size="sm" language={language} />
+                    <div>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--color-text-title)' }}>
+                        {language === 'bn' ? 'বিকাশ রিস্কেডিউল ফি' : 'bKash Reschedule Checkout'}
+                      </div>
+                      <div style={{ fontSize: '0.73rem', color: 'var(--color-text-muted)' }}>
+                        {language === 'bn'
+                          ? 'নতুন স্লট নিশ্চিত হলে ৳৩০০ পরিশোধের জন্য বিকাশে নেওয়া হবে'
+                          : 'Launches bKash immediately to settle the ৳300 reschedule fee'}
+                      </div>
+                    </div>
+                  </div>
+                  <strong style={{ fontSize: '1.1rem', color: '#e2136e', fontVariantNumeric: 'tabular-nums' }}>
+                    ৳300
+                  </strong>
+                </div>
+              )}
+
               {/* Policy alert */}
               <div
                 style={{
                   backgroundColor: '#fef3c7',
                   border: '1px solid #fde68a',
-                  borderRadius: '8px',
+                  borderRadius: '10px',
                   padding: '10px 14px',
                   marginBottom: '1rem',
                   fontSize: '0.82rem',
