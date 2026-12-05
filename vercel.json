@@ -24,6 +24,18 @@
   },
   "rewrites": [
     {
+      "source": "/api/payments/(.*)",
+      "destination": {
+        "service": "payments"
+      }
+    },
+    {
+      "source": "/api/sslcommerz/(.*)",
+      "destination": {
+        "service": "payments"
+      }
+    },
+    {
       "source": "/api/bkash/(.*)",
       "destination": {
         "service": "payments"

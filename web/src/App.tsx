@@ -65,6 +65,7 @@ function App() {
                 <Route path="faq" element={<FaqPage />} />
                 <Route path="login" element={<LoginPage />} />
                 <Route path="register" element={<RegisterPage />} />
+                <Route path="payment/callback" element={<BkashCallbackPage />} />
                 <Route path="payment/bkash/callback" element={<BkashCallbackPage />} />
               </Route>
 

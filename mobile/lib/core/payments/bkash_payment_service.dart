@@ -7,6 +7,7 @@ import '../supabase/supabase_config.dart';
 class BkashCheckoutResult {
   final bool launched;
   final bool gatewayConfigured;
+  final String? provider;
   final String? paymentId;
   final String? bkashUrl;
   final String? error;
@@ -14,6 +15,7 @@ class BkashCheckoutResult {
   const BkashCheckoutResult({
     required this.launched,
     required this.gatewayConfigured,
+    this.provider,
     this.paymentId,
     this.bkashUrl,
     this.error,
@@ -32,11 +34,21 @@ class BkashPaymentService {
     return 'https://meetdoc-live.vercel.app';
   }
 
+  static String get _sslCommerzCreateUrl =>
+      '$_callbackOrigin/api/sslcommerz/create';
+
+  /// Launches hosted checkout via SSLCommerz (preferred, supports bKash/Nagad/Cards
+  /// with any demo phone number) and falls back to direct bKash Tokenized Checkout
+  /// if SSLCommerz is not configured and paymentMethod is bKash.
   static Future<BkashCheckoutResult> startCheckout({
     required String appointmentId,
     String? customId,
     required int amount,
+    String paymentMethod = 'bKash',
+    String? customerName,
+    String? customerEmail,
     String? payerReference,
+    String? doctorName,
   }) async {
     if (!SupabaseConfig.isPaymentGatewayConfigured) {
       return const BkashCheckoutResult(
@@ -45,6 +57,87 @@ class BkashPaymentService {
       );
     }
 
+    // 1. Try SSLCommerz hosted checkout first (supports bKash, Nagad, Visa/Mastercard)
+    try {
+      final sslRes = await http.post(
+        Uri.parse(_sslCommerzCreateUrl),
+        headers: const {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({
+          'appointmentId': appointmentId,
+          if (customId != null && customId.isNotEmpty) 'customId': customId,
+          'amount': amount,
+          'paymentMethod': paymentMethod,
+          if (customerName != null && customerName.isNotEmpty)
+            'customerName': customerName,
+          if (customerEmail != null && customerEmail.isNotEmpty)
+            'customerEmail': customerEmail,
+          if (payerReference != null && payerReference.isNotEmpty)
+            'customerPhone': payerReference,
+          if (doctorName != null && doctorName.isNotEmpty)
+            'doctorName': doctorName,
+          'callbackOrigin': _callbackOrigin,
+          'source': 'mobile',
+        }),
+      );
+
+      final Map<String, dynamic> sslBody = sslRes.body.isNotEmpty
+          ? (jsonDecode(sslRes.body) as Map<String, dynamic>)
+          : <String, dynamic>{};
+
+      if (sslRes.statusCode >= 200 && sslRes.statusCode < 300) {
+        final gatewayUrl = sslBody['gatewayUrl']?.toString() ?? '';
+        final tranId = sslBody['tranId']?.toString();
+        if (gatewayUrl.isNotEmpty) {
+          final launched = await launchUrl(
+            Uri.parse(gatewayUrl),
+            mode: LaunchMode.externalApplication,
+          );
+          if (!launched) {
+            return BkashCheckoutResult(
+              launched: false,
+              gatewayConfigured: true,
+              provider: 'SSLCommerz',
+              paymentId: tranId,
+              bkashUrl: gatewayUrl,
+              error: 'Could not open SSLCommerz checkout in the browser.',
+            );
+          }
+          return BkashCheckoutResult(
+            launched: true,
+            gatewayConfigured: true,
+            provider: 'SSLCommerz',
+            paymentId: tranId,
+            bkashUrl: gatewayUrl,
+          );
+        }
+      }
+
+      // If SSLCommerz IS configured (not 503) and returned an actual error, report it.
+      if (sslRes.statusCode != 503 && sslRes.statusCode != 404) {
+        return BkashCheckoutResult(
+          launched: false,
+          gatewayConfigured: true,
+          provider: 'SSLCommerz',
+          error:
+              sslBody['error']?.toString() ??
+              'SSLCommerz checkout creation failed (HTTP ${sslRes.statusCode}).',
+        );
+      }
+    } catch (_) {
+      // Fall through to direct bKash if SSLCommerz endpoint is unavailable
+    }
+
+    if (paymentMethod != 'bKash') {
+      return const BkashCheckoutResult(
+        launched: false,
+        gatewayConfigured: false,
+      );
+    }
+
+    // 2. Fallback: Direct bKash Tokenized Checkout
     try {
       final response = await http.post(
         Uri.parse('$_baseUrl/create'),
@@ -79,6 +172,7 @@ class BkashPaymentService {
         return BkashCheckoutResult(
           launched: false,
           gatewayConfigured: true,
+          provider: 'bKash',
           error:
               body['error']?.toString() ??
               'bKash checkout creation failed (HTTP ${response.statusCode}).',
@@ -91,6 +185,7 @@ class BkashPaymentService {
         return const BkashCheckoutResult(
           launched: false,
           gatewayConfigured: true,
+          provider: 'bKash',
           error: 'bKash checkout URL was missing from server response.',
         );
       }
@@ -104,6 +199,7 @@ class BkashPaymentService {
         return BkashCheckoutResult(
           launched: false,
           gatewayConfigured: true,
+          provider: 'bKash',
           paymentId: paymentId,
           bkashUrl: bkashUrl,
           error: 'Could not open bKash checkout in the browser.',
@@ -113,6 +209,7 @@ class BkashPaymentService {
       return BkashCheckoutResult(
         launched: true,
         gatewayConfigured: true,
+        provider: 'bKash',
         paymentId: paymentId,
         bkashUrl: bkashUrl,
       );

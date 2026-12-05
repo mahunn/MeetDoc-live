@@ -15,7 +15,11 @@ import { StatusBadge } from '../../components/common/StatusBadge'
 import { SlotPicker7Day } from '../../components/common/SlotPicker7Day'
 import { useLanguage } from '../../context/useLanguage'
 import { useApp } from '../../context/AppContext'
-import { createBkashPaymentSession, fetchBkashStatus } from '../../lib/paymentGateway'
+import {
+  createBkashPaymentSession,
+  createSslCommerzPaymentSession,
+  fetchPaymentGatewaysStatus,
+} from '../../lib/paymentGateway'
 import type { Appointment } from '../../types/models'
 
 export const PatientAppointments = () => {
@@ -43,24 +47,39 @@ export const PatientAppointments = () => {
 
   // Demo Clock Simulator: Allows evaluating the 10-minute "Join Call" active window anytime
   const [demoForceActiveCallWindow, setDemoForceActiveCallWindow] = useState(false)
-  const [bkashReady, setBkashReady] = useState(false)
+  const [activePaymentProvider, setActivePaymentProvider] = useState<'sslcommerz' | 'bkash' | null>(null)
   const [payingAptId, setPayingAptId] = useState<string | null>(null)
   const [paymentActionError, setPaymentActionError] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
-    void fetchBkashStatus().then((s) => {
-      if (active) setBkashReady(s.configured)
+    void fetchPaymentGatewaysStatus().then((status) => {
+      if (active) setActivePaymentProvider(status.activeProvider)
     })
     return () => {
       active = false
     }
   }, [])
 
-  const handlePayWithBkash = async (apt: Appointment) => {
+  const handlePayNow = async (apt: Appointment) => {
     setPaymentActionError(null)
     setPayingAptId(apt.id)
     try {
+      if (activePaymentProvider === 'sslcommerz') {
+        const checkout = await createSslCommerzPaymentSession({
+          appointmentId: apt.id,
+          customId: apt.customId,
+          amount: apt.consultationFee,
+          paymentMethod: 'bKash',
+          customerName: currentPatient?.name || 'MeetDoc Patient',
+          customerEmail: currentPatient?.email || 'patient@meetdoc.app',
+          customerPhone: currentPatient?.phone || '01700000000',
+          doctorName: apt.doctorName,
+          callbackOrigin: window.location.origin,
+        })
+        window.location.assign(checkout.gatewayUrl)
+        return
+      }
       const checkout = await createBkashPaymentSession({
         appointmentId: apt.id,
         customId: apt.customId,
@@ -72,7 +91,7 @@ export const PatientAppointments = () => {
     } catch (err) {
       setPayingAptId(null)
       setPaymentActionError(
-        err instanceof Error ? err.message : 'Unable to launch bKash checkout right now.'
+        err instanceof Error ? err.message : 'Unable to launch online checkout right now.'
       )
     }
   }
@@ -363,23 +382,28 @@ export const PatientAppointments = () => {
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                          {bkashReady &&
+                          {activePaymentProvider &&
                             apt.paymentStatus === 'PENDING' &&
                             (apt.status === 'UPCOMING' || apt.status === 'RESCHEDULED') && (
                               <button
                                 type="button"
                                 className="btn btn-primary"
                                 disabled={payingAptId === apt.id}
-                                onClick={() => void handlePayWithBkash(apt)}
+                                onClick={() => void handlePayNow(apt)}
                                 style={{
                                   padding: '6px 10px',
                                   fontSize: '0.78rem',
-                                  background: '#e2136e',
+                                  background:
+                                    activePaymentProvider === 'sslcommerz' ? '#0f766e' : '#e2136e',
                                   boxShadow: 'none',
                                 }}
                               >
                                 {payingAptId === apt.id
                                   ? 'Redirecting...'
+                                  : activePaymentProvider === 'sslcommerz'
+                                  ? language === 'bn'
+                                    ? 'এখনই পেমেন্ট'
+                                    : 'Pay Now'
                                   : language === 'bn'
                                   ? 'বিকাশে পেমেন্ট'
                                   : 'Pay with bKash'}

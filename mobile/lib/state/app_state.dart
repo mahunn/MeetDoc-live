@@ -1245,30 +1245,37 @@ class AppState extends ChangeNotifier {
       final appointmentId = map['appointment_id']?.toString();
       final customId = map['custom_id']?.toString();
 
-      if (paymentMethod == 'bKash' &&
+      if ((paymentMethod == 'bKash' ||
+              paymentMethod == 'Nagad' ||
+              paymentMethod == 'Visa/Mastercard') &&
           appointmentId != null &&
           appointmentId.isNotEmpty &&
           SupabaseConfig.isPaymentGatewayConfigured) {
-        final bkashRes = await BkashPaymentService.startCheckout(
+        final checkoutRes = await BkashPaymentService.startCheckout(
           appointmentId: appointmentId,
           customId: customId,
           amount: doctor.consultationFee,
+          paymentMethod: paymentMethod,
+          customerName: currentPatient.name,
+          customerEmail: currentPatient.email,
           payerReference: currentPatient.phone,
+          doctorName: doctor.name,
         );
-        if (bkashRes.launched) {
+        if (checkoutRes.launched) {
+          final providerName = checkoutRes.provider ?? paymentMethod;
           return ActionResult(
             success: true,
             recordId: customId ?? appointmentId,
             message:
-                'Complete your ৳${doctor.consultationFee} bKash payment in the browser. Your appointment will update to PAID automatically.',
+                'Complete your ৳${doctor.consultationFee} $providerName payment in the browser. Your appointment will update to PAID automatically.',
           );
         }
-        if (bkashRes.gatewayConfigured && bkashRes.error != null) {
+        if (checkoutRes.gatewayConfigured && checkoutRes.error != null) {
           return ActionResult(
             success: true,
             recordId: customId ?? appointmentId,
             message:
-                'Slot reserved (PENDING). bKash checkout could not launch: ${bkashRes.error}',
+                'Slot reserved (PENDING). Online checkout could not launch: ${checkoutRes.error}',
           );
         }
       }

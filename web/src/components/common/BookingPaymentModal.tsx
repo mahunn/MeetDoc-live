@@ -12,9 +12,10 @@ import { useLanguage } from '../../context/useLanguage'
 import { useApp } from '../../context/AppContext'
 import {
   createBkashPaymentSession,
-  fetchBkashStatus,
+  createSslCommerzPaymentSession,
+  fetchPaymentGatewaysStatus,
   isPaymentGatewayConfigured,
-  type BkashGatewayStatus,
+  type PaymentGatewaysStatus,
 } from '../../lib/paymentGateway'
 import { formatTime12Hour } from '../../utils/scheduleUtils'
 
@@ -42,24 +43,35 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
   const [phoneNumber, setPhoneNumber] = useState(currentPatient?.phone || '')
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [bkashStatus, setBkashStatus] = useState<BkashGatewayStatus>({
-    provider: 'bKash',
-    configured: false,
-    settlementConfigured: false,
-    mode: 'sandbox',
+  const [gateways, setGateways] = useState<PaymentGatewaysStatus>({
+    activeProvider: null,
+    sslcommerz: {
+      provider: 'SSLCommerz',
+      configured: false,
+      settlementConfigured: false,
+      mode: 'sandbox',
+    },
+    bkash: {
+      provider: 'bKash',
+      configured: false,
+      settlementConfigured: false,
+      mode: 'sandbox',
+    },
   })
 
   useEffect(() => {
     let active = true
-    void fetchBkashStatus().then((status) => {
-      if (active) setBkashStatus(status)
+    void fetchPaymentGatewaysStatus().then((status) => {
+      if (active) setGateways(status)
     })
     return () => {
       active = false
     }
   }, [])
 
-  const isBkashReady = paymentMethod === 'bKash' && bkashStatus.configured
+  const isSslCommerzReady = gateways.sslcommerz.configured
+  const isBkashReady = !isSslCommerzReady && paymentMethod === 'bKash' && gateways.bkash.configured
+  const isOnlineCheckoutReady = isSslCommerzReady || isBkashReady
 
   const commonSymptoms = [
     'Fever',
@@ -96,6 +108,31 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
     setIsSubmitting(false)
 
     if (res.success && (res.customId || res.appointmentId)) {
+      if (isSslCommerzReady && res.appointmentId) {
+        try {
+          setIsSubmitting(true)
+          const checkout = await createSslCommerzPaymentSession({
+            appointmentId: res.appointmentId,
+            customId: res.customId,
+            amount: doctor.consultationFee,
+            paymentMethod,
+            customerName: currentPatient?.name || 'MeetDoc Patient',
+            customerEmail: currentPatient?.email || 'patient@meetdoc.app',
+            customerPhone: phoneNumber.trim() || currentPatient?.phone || '01700000000',
+            doctorName: doctor.name,
+            callbackOrigin: window.location.origin,
+          })
+          window.location.assign(checkout.gatewayUrl)
+          return
+        } catch (sslErr) {
+          setIsSubmitting(false)
+          setError(
+            `${sslErr instanceof Error ? sslErr.message : 'Unable to launch SSLCommerz checkout.'} ` +
+              `Your slot (${res.customId || res.appointmentId}) is reserved with payment status PENDING.`
+          )
+          return
+        }
+      }
       if (isBkashReady && res.appointmentId) {
         try {
           setIsSubmitting(true)
@@ -219,7 +256,29 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
             </div>
 
             {/* Payment gateway status notice */}
-            {isBkashReady ? (
+            {isSslCommerzReady ? (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  backgroundColor: '#ecfdf5',
+                  border: '1px solid #34d399',
+                  color: '#065f46',
+                  fontSize: '0.8rem',
+                  display: 'flex',
+                  gap: '8px',
+                  alignItems: 'flex-start',
+                }}
+              >
+                <ShieldCheckIcon size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>
+                  <strong>
+                    SSLCommerz Checkout ({gateways.sslcommerz.mode === 'live' ? 'Live' : 'Sandbox'}):
+                  </strong>{' '}
+                  Supports bKash, Nagad, and Visa/Mastercard. Enter any demo phone number — confirming reserves your slot and redirects you to SSLCommerz to authorize ৳{doctor.consultationFee}.
+                </span>
+              </div>
+            ) : isBkashReady ? (
               <div
                 style={{
                   padding: '10px 12px',
@@ -236,7 +295,7 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
                 <ShieldCheckIcon size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
                 <span>
                   <strong>
-                    bKash Tokenized Checkout ({bkashStatus.mode === 'live' ? 'Live' : 'Sandbox'}):
+                    bKash Tokenized Checkout ({gateways.bkash.mode === 'live' ? 'Live' : 'Sandbox'}):
                   </strong>{' '}
                   Confirming reserves your slot and redirects you to bKash to authorize ৳{doctor.consultationFee}. Your booking is marked <code>PAID</code> automatically upon verification.
                 </span>
@@ -258,7 +317,7 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
                 >
                   <AlertCircleIcon size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
                   <span>
-                    <strong>Payment Gateway Not Connected:</strong> Confirming will reserve this slot in Supabase with <code>payment_status = PENDING</code>. Add your bKash credentials in Vercel Environment Variables to enable live/sandbox bKash checkout.
+                    <strong>Payment Gateway Not Connected:</strong> Confirming will reserve this slot in Supabase with <code>payment_status = PENDING</code>. Add your SSLCommerz (<code>SSLCZ_STORE_ID</code>, <code>SSLCZ_STORE_PASSWD</code>) or bKash credentials in Vercel Environment Variables to enable online checkout.
                   </span>
                 </div>
               )
@@ -343,7 +402,7 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
               <input
                 type="tel"
                 className="form-input"
-                placeholder="+880 17XX-XXXXXX"
+                placeholder="017XXXXXXXX (any demo number)"
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
               />
@@ -371,12 +430,16 @@ export const BookingPaymentModal: React.FC<BookingPaymentModalProps> = ({
             </button>
             <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
               {isSubmitting
-                ? isBkashReady
+                ? isSslCommerzReady
+                  ? 'Redirecting to SSLCommerz...'
+                  : isBkashReady
                   ? 'Redirecting to bKash...'
                   : 'Booking in Supabase...'
+                : isSslCommerzReady
+                ? `Pay with ${paymentMethod} (${doctor.currency}${doctor.consultationFee})`
                 : isBkashReady
                 ? `Pay with bKash (${doctor.currency}${doctor.consultationFee})`
-                : isPaymentGatewayConfigured
+                : isOnlineCheckoutReady || isPaymentGatewayConfigured
                 ? `Pay & Book (${doctor.currency}${doctor.consultationFee})`
                 : `Reserve Slot (Pending Payment)`}
             </button>
