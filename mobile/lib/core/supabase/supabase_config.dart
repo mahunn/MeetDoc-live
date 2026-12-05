@@ -22,11 +22,14 @@ class SupabaseConfig {
 
   static const String paymentGatewayUrl = String.fromEnvironment(
     'PAYMENT_GATEWAY_URL',
-    defaultValue: '',
+    defaultValue: 'https://meetdoc-live.vercel.app/api/bkash',
   );
 
   static const String oauthRedirectUri =
       'com.meetdoc.meetdocmobile://login-callback';
+
+  static const String paymentCallbackUri =
+      'com.meetdoc.meetdocmobile://payment-callback';
 
   static bool get isConfigured {
     return url.isNotEmpty &&

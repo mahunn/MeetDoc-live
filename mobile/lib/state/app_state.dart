@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/models.dart';
 import '../utils/appointment_filters.dart';
 import '../utils/schedule_utils.dart';
+import '../core/payments/bkash_payment_service.dart';
 import '../core/supabase/supabase_config.dart';
 
 class ActionResult {
@@ -1241,11 +1242,43 @@ class AppState extends ChangeNotifier {
       final map = res is Map
           ? Map<String, dynamic>.from(res)
           : <String, dynamic>{};
+      final appointmentId = map['appointment_id']?.toString();
+      final customId = map['custom_id']?.toString();
+
+      if (paymentMethod == 'bKash' &&
+          appointmentId != null &&
+          appointmentId.isNotEmpty &&
+          SupabaseConfig.isPaymentGatewayConfigured) {
+        final bkashRes = await BkashPaymentService.startCheckout(
+          appointmentId: appointmentId,
+          customId: customId,
+          amount: doctor.consultationFee,
+          payerReference: currentPatient.phone,
+        );
+        if (bkashRes.launched) {
+          return ActionResult(
+            success: true,
+            recordId: customId ?? appointmentId,
+            message:
+                'Complete your ৳${doctor.consultationFee} bKash payment in the browser. Your appointment will update to PAID automatically.',
+          );
+        }
+        if (bkashRes.gatewayConfigured && bkashRes.error != null) {
+          return ActionResult(
+            success: true,
+            recordId: customId ?? appointmentId,
+            message:
+                'Slot reserved (PENDING). bKash checkout could not launch: ${bkashRes.error}',
+          );
+        }
+      }
+
       return ActionResult(
         success: true,
-        recordId:
-            map['custom_id']?.toString() ?? map['appointment_id']?.toString(),
-        message: map['payment_status'] == 'PAID' ? 'Appointment confirmed.' : 'Slot reserved in Supabase with payment status PENDING (no live payment gateway configured).',
+        recordId: customId ?? appointmentId,
+        message: map['payment_status'] == 'PAID'
+            ? 'Appointment confirmed.'
+            : 'Slot reserved in Supabase with payment status PENDING until bKash credentials are configured.',
       );
     } on PostgrestException catch (e) {
       return ActionResult(success: false, error: e.message);

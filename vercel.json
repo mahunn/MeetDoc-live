@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
+    "payments": {
+      "root": "payments",
+      "framework": "express",
+      "entrypoint": "index.mjs"
+    },
     "backend": {
       "root": "backend",
       "framework": "fastapi",
@@ -18,6 +23,12 @@
     }
   },
   "rewrites": [
+    {
+      "source": "/api/bkash/(.*)",
+      "destination": {
+        "service": "payments"
+      }
+    },
     {
       "source": "/api/(.*)",
       "destination": {
