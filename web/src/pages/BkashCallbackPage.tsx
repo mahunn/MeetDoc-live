@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CheckCircleIcon, AlertCircleIcon, ClockIcon, ArrowRightIcon } from '../components/Icons'
 import { BkashBirdMark, BkashLogo } from '../components/common/BkashLogo'
-import { createBkashPaymentSession, executeBkashPaymentSession } from '../lib/paymentGateway'
+import {
+  createBkashPaymentSession,
+  executeBkashPaymentSession,
+  type BkashPaymentPurpose,
+} from '../lib/paymentGateway'
 import { useApp } from '../context/AppContext'
 import { useLanguage } from '../context/useLanguage'
 
@@ -32,6 +36,8 @@ export const BkashCallbackPage = () => {
   const existingTrxId = searchParams.get('trxID') || ''
   const queryAmount = searchParams.get('amount') || undefined
   const queryMessage = searchParams.get('message') || ''
+  const paymentPurpose: BkashPaymentPurpose =
+    searchParams.get('purpose') === 'RESCHEDULING_FEE' ? 'RESCHEDULING_FEE' : 'ALL'
 
   const [copiedTrx, setCopiedTrx] = useState(false)
   const [isRetrying, setIsRetrying] = useState(false)
@@ -83,6 +89,7 @@ export const BkashCallbackPage = () => {
         const res = await executeBkashPaymentSession({
           paymentID,
           appointmentId: appointmentId || undefined,
+          paymentPurpose,
         })
         await refreshAllData()
         setViewState({
@@ -104,7 +111,7 @@ export const BkashCallbackPage = () => {
         })
       }
     })()
-  }, [appointmentId, customId, paymentID, queryAmount, refreshAllData, viewState.kind])
+  }, [appointmentId, customId, paymentID, paymentPurpose, queryAmount, refreshAllData, viewState.kind])
 
   const handleCopyTrx = async (trxID: string) => {
     try {
@@ -124,7 +131,8 @@ export const BkashCallbackPage = () => {
       const checkout = await createBkashPaymentSession({
         appointmentId,
         customId,
-        amount: queryAmount ? Number(queryAmount) : 1,
+        amount: queryAmount ? Number(queryAmount) : paymentPurpose === 'RESCHEDULING_FEE' ? 300 : 1,
+        paymentPurpose,
         payerReference: currentPatient?.phone || undefined,
         callbackOrigin: window.location.origin,
       })
@@ -172,7 +180,11 @@ export const BkashCallbackPage = () => {
                 {language === 'bn' ? 'বিকাশ পেমেন্ট সম্পন্ন হয়েছে' : 'bKash Payment Confirmed'}
               </h1>
               <p className="auth-subheading" style={{ marginTop: '8px', marginBottom: '18px' }}>
-                {language === 'bn'
+                {paymentPurpose === 'RESCHEDULING_FEE'
+                  ? language === 'bn'
+                    ? 'আপনার রিস্কেডিউলিং ফি বিকাশের মাধ্যমে সফলভাবে পরিশোধ হয়েছে।'
+                    : 'Your appointment rescheduling fee has been verified by bKash.'
+                  : language === 'bn'
                   ? 'আপনার কনসালটেশন ফি বিকাশের মাধ্যমে সফলভাবে পরিশোধ হয়েছে।'
                   : 'Your consultation payment has been verified by bKash.'}
               </p>
@@ -190,6 +202,18 @@ export const BkashCallbackPage = () => {
                 <div className="bkash-receipt-row">
                   <span style={{ color: 'var(--color-text-muted)' }}>Payment Method</span>
                   <BkashLogo size="sm" language={language} />
+                </div>
+                <div className="bkash-receipt-row">
+                  <span style={{ color: 'var(--color-text-muted)' }}>Payment For</span>
+                  <strong>
+                    {paymentPurpose === 'RESCHEDULING_FEE'
+                      ? language === 'bn'
+                        ? 'রিস্কেডিউলিং ফি'
+                        : 'Rescheduling Fee'
+                      : language === 'bn'
+                      ? 'কনসালটেশন ও অ্যাপয়েন্টমেন্ট ফি'
+                      : 'Appointment Fee'}
+                  </strong>
                 </div>
                 <div className="bkash-receipt-row">
                   <span style={{ color: 'var(--color-text-muted)' }}>bKash TrxID</span>
