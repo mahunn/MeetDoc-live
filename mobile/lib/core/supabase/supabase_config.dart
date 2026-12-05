@@ -12,21 +12,24 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class SupabaseConfig {
   static const String url = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: 'https://meetdoc1-placeholder.supabase.co',
+    defaultValue: 'https://mubtuzslqoujoelzpxbg.supabase.co',
   );
 
   static const String anonKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
-    defaultValue: 'placeholder-anon-key',
+    defaultValue: 'sb_publishable_V_UcXtfwW59AfVWvjT_6-A_xMVMvWko',
   );
 
   static const String paymentGatewayUrl = String.fromEnvironment(
     'PAYMENT_GATEWAY_URL',
-    defaultValue: '',
+    defaultValue: 'https://meetdoc-live.vercel.app/api/bkash',
   );
 
   static const String oauthRedirectUri =
       'com.meetdoc.meetdocmobile://login-callback';
+
+  static const String paymentCallbackUri =
+      'com.meetdoc.meetdocmobile://payment-callback';
 
   static bool get isConfigured {
     return url.isNotEmpty &&
@@ -60,9 +63,10 @@ class SupabaseConfig {
   }
 
   static bool _initialized = false;
+  static bool get isInitialized => _initialized;
 
   static Future<void> initialize() async {
-    if (_initialized) return;
+    if (_initialized || !isConfigured) return;
     try {
       await Supabase.initialize(
         url: url,
