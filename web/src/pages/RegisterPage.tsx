@@ -20,6 +20,7 @@ export const RegisterPage = () => {
     isAuthenticated,
     authUser,
     signUpPatient,
+    signUpDoctor,
     signInWithGoogle,
     specialties,
   } = useApp()
@@ -36,6 +37,9 @@ export const RegisterPage = () => {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [licenseId, setLicenseId] = useState('')
   const [specialty, setSpecialty] = useState('Family Medicine & Primary Care')
+  const [degrees, setDegrees] = useState('')
+  const [affiliation, setAffiliation] = useState('')
+  const [gender, setGender] = useState<'male' | 'female'>('male')
   const [agreedToTerms, setAgreedToTerms] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -87,12 +91,44 @@ export const RegisterPage = () => {
       return
     }
 
-    // POLICY ENFORCEMENT: Doctors cannot self-register via public signup;
-    // database trigger `handle_new_user()` forces all public signups to role = 'patient'.
     if (role === 'doctor') {
+      if (!licenseId.trim()) {
+        setErrorStatus('Please enter your BMDC registration / license number.')
+        return
+      }
+      setIsSubmitting(true)
+      const result = await signUpDoctor({
+        email: email.trim(),
+        password,
+        fullName: fullName.trim(),
+        phone: phone.trim() || undefined,
+        bmdcRegNumber: licenseId.trim(),
+        specialty,
+        degrees: degrees.trim() || 'MBBS',
+        affiliation: affiliation.trim() || 'Independent Practice',
+        gender,
+        preferredLanguage: language,
+      })
+      setIsSubmitting(false)
+
+      if (!result.success) {
+        setErrorStatus(result.error || 'Could not submit doctor registration request. Please try again.')
+        return
+      }
+
       setSubmittedStatus(
-        'Doctor accounts require BMDC credential verification and are provisioned exclusively by a Platform Administrator via Admin → Doctor Management.'
+        result.message ||
+          'Doctor registration request submitted! Your credentials have been sent to Admin for verification. You can sign in once approved.'
       )
+      setFullName('')
+      setPhone('')
+      setEmail('')
+      setPassword('')
+      setConfirmPassword('')
+      setLicenseId('')
+      setDegrees('')
+      setAffiliation('')
+      setAgreedToTerms(false)
       return
     }
 
@@ -181,7 +217,11 @@ export const RegisterPage = () => {
               <div className="supabase-readiness-pill">
                 <InfoIcon size={16} style={{ flexShrink: 0 }} />
                 <div className="readiness-text">
-                  <span>Doctor accounts are verified and provisioned by Admin.</span>
+                  <span>
+                    {language === 'bn'
+                      ? 'ডাক্তার নিবন্ধন আবেদন অ্যাডমিন যাচাই ও অনুমোদনের পর সক্রিয় হবে।'
+                      : 'Your doctor request will be sent to Admin for BMDC approval before login.'}
+                  </span>
                 </div>
               </div>
             )}
@@ -221,27 +261,25 @@ export const RegisterPage = () => {
                 </div>
               </div>
 
-              {role === 'patient' && (
-                <div className="form-group">
-                  <label htmlFor="reg-phone" className="sr-only">
-                    Phone Number
-                  </label>
-                  <div className="auth-input-wrap">
-                    <span className="auth-input-icon" aria-hidden="true">
-                      <PhoneIcon size={17} />
-                    </span>
-                    <input
-                      id="reg-phone"
-                      type="tel"
-                      autoComplete="tel"
-                      className="form-input has-left-icon"
-                      placeholder="Phone (optional)"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                    />
-                  </div>
+              <div className="form-group">
+                <label htmlFor="reg-phone" className="sr-only">
+                  Phone Number
+                </label>
+                <div className="auth-input-wrap">
+                  <span className="auth-input-icon" aria-hidden="true">
+                    <PhoneIcon size={17} />
+                  </span>
+                  <input
+                    id="reg-phone"
+                    type="tel"
+                    autoComplete="tel"
+                    className="form-input has-left-icon"
+                    placeholder="Phone (optional)"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
                 </div>
-              )}
+              </div>
 
               {role === 'doctor' && (
                 <>
@@ -258,11 +296,56 @@ export const RegisterPage = () => {
                         type="text"
                         required
                         className="form-input has-left-icon"
-                        placeholder="BMDC License ID"
+                        placeholder="BMDC License ID (e.g. A-58210)"
                         value={licenseId}
                         onChange={(e) => setLicenseId(e.target.value)}
                       />
                     </div>
+                  </div>
+
+                  <div className="form-grid-two">
+                    <div className="form-group">
+                      <label htmlFor="reg-degrees" className="sr-only">
+                        Degrees
+                      </label>
+                      <input
+                        id="reg-degrees"
+                        type="text"
+                        className="form-input"
+                        placeholder="Degrees (e.g. MBBS, FCPS)"
+                        value={degrees}
+                        onChange={(e) => setDegrees(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label htmlFor="reg-gender" className="sr-only">
+                        Gender
+                      </label>
+                      <select
+                        id="reg-gender"
+                        className="form-select"
+                        value={gender}
+                        onChange={(e) => setGender(e.target.value as 'male' | 'female')}
+                      >
+                        <option value="male">{language === 'bn' ? 'পুরুষ' : 'Male'}</option>
+                        <option value="female">{language === 'bn' ? 'মহিলা' : 'Female'}</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="reg-affiliation" className="sr-only">
+                      Hospital or Clinic Affiliation
+                    </label>
+                    <input
+                      id="reg-affiliation"
+                      type="text"
+                      className="form-input"
+                      placeholder="Hospital / Clinic Affiliation (optional)"
+                      value={affiliation}
+                      onChange={(e) => setAffiliation(e.target.value)}
+                    />
                   </div>
 
                   <div className="form-group">
@@ -394,7 +477,15 @@ export const RegisterPage = () => {
                 disabled={isSubmitting}
                 className="btn-auth-primary"
               >
-                <span>{isSubmitting ? 'Creating...' : 'Create Account'}</span>
+                <span>
+                  {isSubmitting
+                    ? role === 'doctor'
+                      ? 'Submitting Request...'
+                      : 'Creating...'
+                    : role === 'doctor'
+                      ? 'Submit Doctor Request'
+                      : 'Create Account'}
+                </span>
               </button>
             </form>
 
