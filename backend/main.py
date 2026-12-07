@@ -214,6 +214,7 @@ def health_check():
         "vector_database": {
             "path": chroma_dir,
             "ready": chroma_ready,
+            "retrieval_mode": "chromadb" if chroma_ready else ("pdf_fallback" if pdf_count > 0 else "unavailable"),
         },
         "knowledge_base": {
             "pdf_count": pdf_count,
