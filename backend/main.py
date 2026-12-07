@@ -1,8 +1,15 @@
 import os
+import sys
 import time
 import uuid
 from collections import defaultdict, deque
 from typing import Any, Deque, Dict, List, Optional
+
+# Ensure sibling backend modules (disease_specialties, llm, query, retrieval, session)
+# resolve even when a serverless host imports backend.main from the repository root.
+_BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+if _BACKEND_DIR not in sys.path:
+    sys.path.insert(0, _BACKEND_DIR)
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request, status
