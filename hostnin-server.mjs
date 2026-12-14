@@ -18,7 +18,8 @@ const WEB_DIST_DIR = path.join(WEB_DIR, 'dist')
 const BACKEND_DIR = path.join(__dirname, 'backend')
 const PAYMENTS_DIR = path.join(__dirname, 'payments')
 
-const PORT = Number(process.env.PORT || 3000)
+const rawPort = (process.env.PORT || '').trim()
+const PORT = rawPort ? (/^\d+$/.test(rawPort) ? Number(rawPort) : rawPort) : 3000
 const BACKEND_PORT = Number(process.env.BACKEND_INTERNAL_PORT || 18000)
 const DEFAULT_PUBLIC_URL = 'https://meetdoc.websy.bd'
 
