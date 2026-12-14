@@ -1,0 +1,68 @@
+name: Sync MeetDoc1/meetdoc1 main to MeetDoc-live
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'mahunn/MeetDoc-live'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check upstream token
+        id: token-check
+        env:
+          UPSTREAM_GH_TOKEN: ${{ secrets.UPSTREAM_GH_TOKEN }}
+        run: |
+          if [ -z "$UPSTREAM_GH_TOKEN" ]; then
+            echo "::warning::UPSTREAM_GH_TOKEN secret is not configured in mahunn/MeetDoc-live yet. Skipping sync."
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout mahunn/MeetDoc-live
+        if: steps.token-check.outputs.has_token == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Merge upstream MeetDoc1/meetdoc1 main
+        if: steps.token-check.outputs.has_token == 'true'
+        env:
+          UPSTREAM_GH_TOKEN: ${{ secrets.UPSTREAM_GH_TOKEN }}
+        run: |
+          git config user.name "mahunn-sync-bot"
+          git config user.email "mahunn-sync-bot@users.noreply.github.com"
+
+          git remote add upstream "https://x-access-token:${UPSTREAM_GH_TOKEN}@github.com/MeetDoc1/meetdoc1.git"
+          git fetch upstream main
+
+          UPSTREAM_SHA=$(git rev-parse upstream/main)
+          LOCAL_BASE=$(git merge-base HEAD upstream/main || true)
+
+          if [ "$LOCAL_BASE" = "$UPSTREAM_SHA" ]; then
+            echo "Already up to date with MeetDoc1/meetdoc1@main ($UPSTREAM_SHA)."
+            exit 0
+          fi
+
+          PRE_MERGE_SHA=$(git rev-parse HEAD)
+          git merge --no-ff upstream/main -X theirs --no-edit -m "chore: sync MeetDoc1/meetdoc1@main (${UPSTREAM_SHA:0:7})"
+
+          # Ensure Hostnin runtime files always remain intact even if upstream doesn't have them
+          git checkout "$PRE_MERGE_SHA" -- package.json hostnin-server.mjs .github/workflows/sync-upstream.yml 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit --amend --no-edit
+          fi
+
+          git push origin main
